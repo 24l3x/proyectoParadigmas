@@ -1,9 +1,10 @@
 from typing import List, Optional
-from fastapi import FastAPI, Depends, HTTPException, Query
+from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 import models, schemas
 from database import engine, get_db
+from email_service import ServicioCorreo
 
 app = FastAPI(title="CarePoint API")
 
@@ -66,7 +67,11 @@ def listar_citas(
 
 
 @app.post("/api/citas", response_model=schemas.CitaResponse)
-def agendar_cita(cita_req: schemas.CitaCreate, db: Session = Depends(get_db)):
+def agendar_cita(
+    cita_req: schemas.CitaCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
+):
     creador = db.query(models.Usuario).filter(models.Usuario.id_usuario == cita_req.creada_por_usuario).first()
     
     if not creador and str(cita_req.creada_por_usuario) != "00000000-0000-0000-0000-000000000000":
@@ -118,13 +123,33 @@ def agendar_cita(cita_req: schemas.CitaCreate, db: Session = Depends(get_db)):
             raise HTTPException(status_code=403, detail="Este rol no tiene permisos para agendar citas")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-        
+
+    # Extraemos los datos antes de cerrar la sesión de BD
+    correo_destino = (
+        nueva_cita.paciente_obj.correo
+        if nueva_cita.paciente_obj and nueva_cita.paciente_obj.correo
+        else (nueva_cita.creador_obj.correo if nueva_cita.creador_obj else None)
+    )
+
+    if correo_destino:
+        servicio_correo = ServicioCorreo()
+        background_tasks.add_task(
+            servicio_correo.enviar_confirmacion_cita,
+            destinatario=correo_destino,
+            num_cita=nueva_cita.num_cita,
+            nombre_paciente=nueva_cita.nombre_paciente,
+            fecha=nueva_cita.fecha.strftime("%d/%m/%Y"),
+            hora=nueva_cita.hora.strftime("%I:%M %p"),
+            nombre_medico=nueva_cita.nombre_medico,
+        )
+
     return nueva_cita
 
 
 @app.put("/api/citas/{num_cita}/cancelar", response_model=schemas.CitaResponse)
 def cancelar_cita(
     num_cita: int,
+    background_tasks: BackgroundTasks,
     req: Optional[schemas.CancelarCitaRequest] = None,
     db: Session = Depends(get_db)
 ):
@@ -137,7 +162,26 @@ def cancelar_cita(
         cita.cancelar(db, motivo=motivo)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    
+
+    correo_destino = (
+        cita.paciente_obj.correo
+        if cita.paciente_obj and cita.paciente_obj.correo
+        else (cita.creador_obj.correo if cita.creador_obj else None)
+    )
+
+    if correo_destino:
+        servicio_correo = ServicioCorreo()
+        background_tasks.add_task(
+            servicio_correo.enviar_cancelacion_cita,
+            destinatario=correo_destino,
+            num_cita=cita.num_cita,
+            nombre_paciente=cita.nombre_paciente,
+            fecha=cita.fecha.strftime("%d/%m/%Y"),
+            hora=cita.hora.strftime("%I:%M %p"),
+            nombre_medico=cita.nombre_medico,
+            motivo=motivo,
+        )
+
     return cita
 
 

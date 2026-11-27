@@ -23,15 +23,17 @@ function App() {
     setVistaActual(rolSeguro);
   };
 
+  /* ==================== INICIO FUNCIÓN VISTA DEMO ====================
   const setDemoUser = (rol) => {
     if (rol === 'login') handleLogout();
     else if (rol === 'secretaria') { setUsuarioActual({ nombre: 'Sarah Jenkins', rol: 'secretaria' }); setVistaActual('secretaria'); }
     else if (rol === 'doctor') { setUsuarioActual({ nombre: 'Dr. Ruiz', rol: 'doctor' }); setVistaActual('doctor'); }
     else if (rol === 'paciente') { setUsuarioActual({ nombre: 'Elena Rostova', rol: 'paciente' }); setVistaActual('paciente'); }
   };
+  ===================== FIN FUNCIÓN VISTA DEMO ===================== */
 
   return (
-    <div className="pb-16 sm:pb-0">
+    <div>
       {(!usuarioActual || vistaActual === 'login') && (
         <Login onLoginSuccess={handleLoginSuccess} />
       )}
@@ -66,7 +68,8 @@ function App() {
         />
       )}
 
-      {/* Selector flotante Demo (Responsivo) */}
+      {/* ==================== INICIO VISTA DEMO ==================== */}
+      {/*
       <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:bottom-4 z-50 bg-slate-900/95 backdrop-blur-sm text-white p-1.5 rounded-xl shadow-lg flex items-center justify-between sm:justify-start gap-1 text-xs">
         <span className="hidden sm:inline px-2 text-slate-400 font-medium">Vista Demo:</span>
         <button onClick={() => setDemoUser('login')} className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg font-medium transition-colors text-center ${!usuarioActual ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Login</button>
@@ -74,6 +77,8 @@ function App() {
         <button onClick={() => setDemoUser('doctor')} className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg font-medium transition-colors text-center ${vistaActual === 'doctor' ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Doctor</button>
         <button onClick={() => setDemoUser('paciente')} className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg font-medium transition-colors text-center ${vistaActual === 'paciente' || vistaActual === 'nueva-cita-paciente' ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Paciente</button>
       </div>
+      */}
+      {/* ===================== FIN VISTA DEMO ===================== */}
     </div>
   );
 }
