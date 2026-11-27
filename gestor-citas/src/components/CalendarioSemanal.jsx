@@ -68,7 +68,7 @@ const CalendarioSemanal = () => {
 
   const cargarCitas = useCallback(async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/citas');
+      const res = await fetch('/api/citas');
       if (res.ok) {
         const data = await res.json();
         setCitasBD(data);
@@ -98,16 +98,16 @@ const CalendarioSemanal = () => {
   const diaSeleccionado = datosSemana.find((d) => d.fechaISO === fechaSeleccionadaISO) || datosSemana[0];
 
   return (
-    <div className="w-full max-w-6xl mx-auto flex flex-col gap-6">
+    <div className="w-full max-w-6xl mx-auto flex flex-col gap-5 sm:gap-6">
       {/* Encabezado y Leyenda del Semáforo */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="font-headline text-2xl font-bold text-on-surface tracking-tight">Calendario Semanal (Próximos 7 Días)</h1>
+          <h1 className="font-headline text-xl sm:text-2xl font-bold text-on-surface tracking-tight">Calendario Semanal (Próximos 7 Días)</h1>
           <p className="text-xs text-on-surface-muted mt-0.5">Sincronizado dinámicamente con las citas registradas en la base de datos</p>
         </div>
 
         {/* Leyenda de colores */}
-        <div className="flex items-center gap-4 bg-white px-4 py-2 rounded-xl border border-outline-light text-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-white px-3.5 sm:px-4 py-2 rounded-xl border border-outline-light text-xs self-start md:self-auto">
           <span className="flex items-center gap-1.5 font-medium text-slate-600">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Libre
           </span>
@@ -120,8 +120,8 @@ const CalendarioSemanal = () => {
         </div>
       </div>
 
-      {/* Grid de los 7 días (Semáforo) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
+      {/* Grid de los 7 días (Carrusel horizontal en móvil, 7 columnas en escritorio) */}
+      <div className="flex overflow-x-auto gap-3 pb-2 -mx-1 px-1 snap-x snap-mandatory lg:grid lg:grid-cols-7 lg:overflow-visible lg:pb-0 lg:mx-0 lg:px-0">
         {datosSemana.map((item) => {
           const semaforo = obtenerEstiloSemaforo(item.ocupadas, item.capacidad);
           const activo = diaSeleccionado.fechaISO === item.fechaISO;
@@ -131,14 +131,14 @@ const CalendarioSemanal = () => {
             <div
               key={item.fechaISO}
               onClick={() => setFechaSeleccionadaISO(item.fechaISO)}
-              className={`rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between ${semaforo.card} ${
+              className={`min-w-[172px] sm:min-w-[185px] lg:min-w-0 shrink-0 snap-start rounded-xl border p-3.5 cursor-pointer transition-all flex flex-col justify-between ${semaforo.card} ${
                 activo ? 'ring-2 ring-primary shadow-sm scale-[1.01]' : 'hover:opacity-90'
               }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-1 mb-1">
                   <span className="font-headline font-bold text-xs text-slate-800">{item.dia}</span>
-                  <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full border ${semaforo.badge}`}>
+                  <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full border shrink-0 ${semaforo.badge}`}>
                     {semaforo.texto}
                   </span>
                 </div>
@@ -160,7 +160,7 @@ const CalendarioSemanal = () => {
       </div>
 
       {/* Detalle de las citas del día seleccionado */}
-      <div className="bg-white border border-outline-light rounded-xl p-5 shadow-2xs">
+      <div className="bg-white border border-outline-light rounded-xl p-4 sm:p-5 shadow-2xs">
         <div className="flex items-center justify-between border-b border-outline-light pb-4 mb-4">
           <div>
             <h2 className="font-headline font-bold text-base text-on-surface">
@@ -177,19 +177,19 @@ const CalendarioSemanal = () => {
             No hay citas agendadas para este día.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {diaSeleccionado.citas.map((cita) => (
-              <div key={cita.num_cita} className="p-3.5 rounded-lg border border-outline-light bg-slate-50/60 flex items-center justify-between">
-                <div>
+              <div key={cita.num_cita} className="p-3.5 rounded-lg border border-outline-light bg-slate-50/60 flex items-center justify-between gap-2">
+                <div className="min-w-0">
                   <span className="text-xs font-bold text-primary block">{formatearHora12(cita.hora)}</span>
-                  <span className="text-sm font-semibold text-on-surface block mt-0.5">
+                  <span className="text-sm font-semibold text-on-surface block mt-0.5 truncate">
                     {cita.nombre_paciente || cita.num_paciente}
                   </span>
-                  <span className="text-[11px] text-on-surface-muted">
+                  <span className="text-[11px] text-on-surface-muted block truncate">
                     #{cita.num_cita} • {cita.nombre_medico}
                   </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
                   {cita.estado}
                 </span>
               </div>

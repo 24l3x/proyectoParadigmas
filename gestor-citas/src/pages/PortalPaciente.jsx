@@ -122,7 +122,7 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
       const filtro = rol === 'paciente' && usuario?.num_paciente
         ? `?num_paciente=${encodeURIComponent(usuario.num_paciente)}`
         : '';
-      const respuesta = await fetch(`http://localhost:8000/api/citas${filtro}`);
+      const respuesta = await fetch(`/api/citas${filtro}`);
       if (respuesta.ok) {
         const datos = await respuesta.json();
         setCitasHistorial(datos);
@@ -157,7 +157,7 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
 
     setBuscandoPaciente(true);
     try {
-      const respuesta = await fetch(`http://localhost:8000/api/pacientes/buscar/${encodeURIComponent(idPaciente.trim())}`);
+      const respuesta = await fetch(`/api/pacientes/buscar/${encodeURIComponent(idPaciente.trim())}`);
       if (respuesta.ok) {
         const data = await respuesta.json();
         setPacienteEncontrado(data);
@@ -210,7 +210,7 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
     setCargando(true);
 
     try {
-      const respuesta = await fetch('http://localhost:8000/api/citas', {
+      const respuesta = await fetch('/api/citas', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -256,7 +256,7 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
     }
 
     try {
-      const respuesta = await fetch(`http://localhost:8000/api/citas/${cita.num_cita}/cancelar`, {
+      const respuesta = await fetch(`/api/citas/${cita.num_cita}/cancelar`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mot_cancelacion: 'Cancelada por el paciente desde el portal' })
@@ -295,31 +295,31 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
   );
 
   return (
-    <div className="min-h-screen bg-slate-50/60 py-8 px-4 font-body text-on-surface flex flex-col items-center">
-      <div className="w-full max-w-4xl flex flex-col gap-5">
+    <div className="min-h-screen bg-slate-50/60 py-5 sm:py-8 px-3 sm:px-4 font-body text-on-surface flex flex-col items-center overflow-x-hidden">
+      <div className="w-full max-w-4xl flex flex-col gap-4 sm:gap-5">
         
         {/* Cabecera Principal */}
-        <div className="flex items-center justify-between bg-white px-6 py-4 rounded-xl border border-outline-light shadow-sm">
-          <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-primary text-2xl">local_hospital</span>
-            <span className="font-headline font-bold text-base">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white px-4 sm:px-6 py-3.5 sm:py-4 rounded-xl border border-outline-light shadow-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="material-symbols-outlined text-primary text-2xl shrink-0">local_hospital</span>
+            <span className="font-headline font-bold text-sm sm:text-base truncate">
               {rol === 'secretaria' ? 'CarePoint • Nueva Cita (Administración)' : 'CarePoint • Portal de Pacientes'}
             </span>
           </div>
           {rol === 'paciente' && (
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-medium text-on-surface-muted">
+            <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-outline-light/60">
+              <span className="text-xs font-medium text-on-surface-muted truncate">
                 Hola, {usuario?.nombre} {usuario?.num_paciente ? `(${usuario.num_paciente})` : ''}
               </span>
-              <button onClick={onLogout} className="text-[11px] font-bold text-red-600 hover:underline">Salir</button>
+              <button onClick={onLogout} className="text-xs font-bold text-red-600 hover:underline shrink-0">Salir</button>
             </div>
           )}
         </div>
 
         {/* Reloj en Tiempo Real (Limpiado) */}
-        <div className="bg-teal-900 text-white px-5 py-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-teal-900 text-white px-4 sm:px-5 py-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-teal-300 text-2xl">schedule</span>
+            <span className="material-symbols-outlined text-teal-300 text-2xl shrink-0">schedule</span>
             <div>
               <p className="text-xs font-bold capitalize tracking-wide">{fechaHoyTexto}</p>
               <p className="text-[11px] text-teal-200">
@@ -331,26 +331,26 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
 
         {/* VISTA 1: Dashboard del Paciente (Mis Citas) */}
         {!mostrarSoloAgendar && rol === 'paciente' && (
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-4 sm:gap-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="font-headline text-2xl font-bold text-on-surface tracking-tight">Mis Citas</h1>
+                <h1 className="font-headline text-xl sm:text-2xl font-bold text-on-surface tracking-tight">Mis Citas</h1>
                 <p className="text-xs text-on-surface-muted mt-0.5">
                   Sincronizado dinámicamente con la base de datos
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
                   onClick={() => obtenerCitasBackend(false)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
                   type="button"
                 >
                   <span className="material-symbols-outlined text-[16px]">refresh</span>
-                  <span>{cargandoCitas ? 'Actualizando...' : ' Sincronizar BD'}</span>
+                  <span>{cargandoCitas ? 'Actualizando...' : 'Sincronizar BD'}</span>
                 </button>
                 <button 
                   onClick={() => onCambiarVista('nueva-cita-paciente')} 
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-xs transition-colors" 
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-xs transition-colors" 
                   type="button"
                 >
                   <span className="material-symbols-outlined text-[18px]">add</span>
@@ -374,19 +374,19 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                   return (
                     <div
                       key={cita.num_cita}
-                      className={`bg-white border rounded-xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                      className={`bg-white border rounded-xl p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 ${
                         estaCancelada ? 'border-red-200 bg-red-50/20 opacity-75' : 'border-outline-light'
                       }`}
                     >
-                      <div className="flex items-start sm:items-center gap-4">
-                        <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${
+                      <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
+                        <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center shrink-0 ${
                           estaCancelada ? 'bg-red-100 text-red-600' : 'bg-teal-50 text-teal-700'
                         }`}>
-                          <span className="material-symbols-outlined">
+                          <span className="material-symbols-outlined text-[20px] sm:text-[24px]">
                             {estaCancelada ? 'event_busy' : 'event_available'}
                           </span>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
                               Folio #{cita.num_cita}
@@ -401,8 +401,8 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                         </div>
                       </div>
 
-                      <div className="text-right flex flex-col sm:items-end gap-2">
-                        <span className={`self-start sm:self-end px-2.5 py-1 text-[10px] font-bold uppercase rounded-full border ${
+                      <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 pt-3 sm:pt-0 border-t sm:border-t-0 border-outline-light/60 shrink-0">
+                        <span className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-full border ${
                           estaCancelada
                             ? 'bg-red-50 text-red-700 border-red-200'
                             : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -436,10 +436,10 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
 
         {/* VISTA 2: Formulario para Agendar (Pacientes y Secretaria) */}
         {mostrarSoloAgendar && (
-          <form onSubmit={manejarConfirmacion} className="bg-white border border-outline-light rounded-xl p-6 shadow-2xs flex flex-col gap-6 w-full">
+          <form onSubmit={manejarConfirmacion} className="bg-white border border-outline-light rounded-xl p-4 sm:p-6 shadow-2xs flex flex-col gap-5 sm:gap-6 w-full">
             
             <div className="border-b border-outline-light pb-4">
-              <h2 className="font-headline text-xl font-bold text-on-surface">Agendar Nueva Consulta</h2>
+              <h2 className="font-headline text-lg sm:text-xl font-bold text-on-surface">Agendar Nueva Consulta</h2>
               <p className="text-xs text-on-surface-muted mt-1">
                 Completa los datos para programar la cita en el sistema.
               </p>
@@ -448,7 +448,7 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
             {rol === 'secretaria' && (
               <div>
                 <label className="text-xs font-semibold uppercase tracking-wider text-on-surface-muted block mb-2">Buscar Paciente (ID o Nombre)</label>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={idPaciente}
@@ -458,13 +458,13 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                     }}
                     required
                     placeholder="Ej. PAC-001 o Juan Pérez"
-                    className="w-full px-3.5 py-2 bg-slate-50 border border-outline-light rounded-lg text-xs focus:bg-white focus:outline-none focus:border-primary"
+                    className="w-full px-3.5 py-2.5 sm:py-2 bg-slate-50 border border-outline-light rounded-lg text-sm sm:text-xs focus:bg-white focus:outline-none focus:border-primary"
                   />
                   <button
                     type="button"
                     onClick={manejarBuscarPaciente}
                     disabled={buscandoPaciente}
-                    className="px-4 py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover transition-colors whitespace-nowrap"
+                    className="px-4 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover transition-colors whitespace-nowrap"
                   >
                     {buscandoPaciente ? 'Buscando...' : 'Buscar'}
                   </button>
@@ -560,16 +560,16 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
 
               <div className="lg:col-span-5 flex flex-col gap-4">
                 <div className="bg-teal-50/50 border border-teal-200/80 rounded-xl p-4">
-                  <div className="flex justify-between items-start">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-teal-700 text-white flex items-center justify-center font-bold text-xs">DR</div>
-                      <div>
+                  <div className="flex flex-wrap justify-between items-start gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-full bg-teal-700 text-white flex items-center justify-center font-bold text-xs shrink-0">DR</div>
+                      <div className="min-w-0">
                         <span className="text-[10px] font-bold uppercase text-teal-800">Médico Designado</span>
                         <h3 className="font-bold text-sm mt-0.5">{doctorAsignado.nombre}</h3>
                         <span className="text-[11px] text-slate-600">{doctorAsignado.consultorio} • {doctorAsignado.num_empleado}</span>
                       </div>
                     </div>
-                    <button type="button" onClick={() => setMostrarCambioDoctor(!mostrarCambioDoctor)} className="text-[11px] font-bold text-primary hover:underline">
+                    <button type="button" onClick={() => setMostrarCambioDoctor(!mostrarCambioDoctor)} className="text-[11px] font-bold text-primary hover:underline shrink-0">
                       {mostrarCambioDoctor ? 'Ocultar' : 'Cambiar doctor'}
                     </button>
                   </div>
@@ -592,7 +592,7 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                     value={motivo}
                     onChange={(e) => setMotivo(e.target.value)}
                     placeholder="Ej. Dolor de cabeza frecuente..."
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-outline-light rounded-lg text-xs focus:bg-white focus:outline-none focus:border-primary"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-outline-light rounded-lg text-sm sm:text-xs focus:bg-white focus:outline-none focus:border-primary"
                   />
                 </div>
               </div>

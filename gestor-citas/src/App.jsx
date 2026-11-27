@@ -27,11 +27,11 @@ function App() {
     if (rol === 'login') handleLogout();
     else if (rol === 'secretaria') { setUsuarioActual({ nombre: 'Sarah Jenkins', rol: 'secretaria' }); setVistaActual('secretaria'); }
     else if (rol === 'doctor') { setUsuarioActual({ nombre: 'Dr. Ruiz', rol: 'doctor' }); setVistaActual('doctor'); }
-    else if (rol === 'paciente') { setUsuarioActual({ nombre: 'Elena Rostova', rol: 'paciente' }); setVistaActual('paciente'); } // Cambio directo a 'paciente'
+    else if (rol === 'paciente') { setUsuarioActual({ nombre: 'Elena Rostova', rol: 'paciente' }); setVistaActual('paciente'); }
   };
 
   return (
-    <div>
+    <div className="pb-16 sm:pb-0">
       {(!usuarioActual || vistaActual === 'login') && (
         <Login onLoginSuccess={handleLoginSuccess} />
       )}
@@ -66,13 +66,13 @@ function App() {
         />
       )}
 
-      {/* Selector flotante Demo */}
-      <div className="fixed bottom-4 right-4 z-50 bg-slate-900 text-white p-1.5 rounded-xl shadow-lg flex items-center gap-1 text-xs">
-        <span className="px-2 text-slate-400 font-medium">Vista Demo:</span>
-        <button onClick={() => setDemoUser('login')} className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${!usuarioActual ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Login</button>
-        <button onClick={() => setDemoUser('secretaria')} className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${vistaActual === 'secretaria' ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Secretaria</button>
-        <button onClick={() => setDemoUser('doctor')} className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${vistaActual === 'doctor' ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Doctor</button>
-        <button onClick={() => setDemoUser('paciente')} className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${vistaActual === 'paciente' ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Paciente</button>
+      {/* Selector flotante Demo (Responsivo) */}
+      <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:bottom-4 z-50 bg-slate-900/95 backdrop-blur-sm text-white p-1.5 rounded-xl shadow-lg flex items-center justify-between sm:justify-start gap-1 text-xs">
+        <span className="hidden sm:inline px-2 text-slate-400 font-medium">Vista Demo:</span>
+        <button onClick={() => setDemoUser('login')} className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg font-medium transition-colors text-center ${!usuarioActual ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Login</button>
+        <button onClick={() => setDemoUser('secretaria')} className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg font-medium transition-colors text-center ${vistaActual === 'secretaria' || vistaActual === 'nueva-cita-secretaria' ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Secretaria</button>
+        <button onClick={() => setDemoUser('doctor')} className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg font-medium transition-colors text-center ${vistaActual === 'doctor' ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Doctor</button>
+        <button onClick={() => setDemoUser('paciente')} className={`flex-1 sm:flex-none px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg font-medium transition-colors text-center ${vistaActual === 'paciente' || vistaActual === 'nueva-cita-paciente' ? 'bg-primary text-white' : 'hover:bg-slate-800 text-slate-300'}`}>Paciente</button>
       </div>
     </div>
   );

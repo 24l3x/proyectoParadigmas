@@ -10,7 +10,8 @@ const pacientesIniciales = [
 ];
 
 const DashboardDoctor = ({ usuario, onLogout }) => {
-  const [pestañaActiva, setPestañaActiva] = useState('citas'); 
+  const [pestañaActiva, setPestañaActiva] = useState('citas');
+  const [menuAbierto, setMenuAbierto] = useState(false);
   const [pacientes, setPacientes] = useState(pacientesIniciales);
   const [pacienteActual, setPacienteActual] = useState(pacientesIniciales[0]);
   const [diagnostico, setDiagnostico] = useState('');
@@ -30,23 +31,29 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
   };
 
   return (
-    <div className="bg-slate-50/50 font-body text-on-surface antialiased text-sm min-h-screen flex">
-      <SidebarHospital pestañaActiva={pestañaActiva} setPestañaActiva={setPestañaActiva} onLogout={onLogout} />
+    <div className="bg-slate-50/50 font-body text-on-surface antialiased text-sm min-h-screen flex overflow-x-hidden">
+      <SidebarHospital
+        pestañaActiva={pestañaActiva}
+        setPestañaActiva={setPestañaActiva}
+        onLogout={onLogout}
+        menuAbierto={menuAbierto}
+        onCerrarMenu={() => setMenuAbierto(false)}
+      />
       
-      <div className="pl-56 w-full flex flex-col">
-        <HeaderHospital usuario={usuario} />
+      <div className="lg:pl-56 w-full min-w-0 flex flex-col">
+        <HeaderHospital usuario={usuario} onAbrirMenu={() => setMenuAbierto(true)} />
 
-        <main className="w-full pt-24 px-8 pb-8 max-w-6xl mx-auto flex-1">
+        <main className="w-full pt-20 px-4 pb-8 lg:pt-24 lg:px-8 max-w-6xl mx-auto flex-1">
           {pestañaActiva === 'calendario' ? (
             <CalendarioSemanal />
           ) : (
             <>
-              <div className="mb-6">
-                <h1 className="font-headline text-2xl font-bold tracking-tight">Consultorio Médico</h1>
+              <div className="mb-5 sm:mb-6">
+                <h1 className="font-headline text-xl sm:text-2xl font-bold tracking-tight">Consultorio Médico</h1>
                 <p className="text-xs text-slate-500 mt-1">Dr. {usuario?.nombre} • Gestiona tus consultas y emite recetas médicas.</p>
               </div>
 
-              <div className="grid grid-cols-12 gap-6 items-start">
+              <div className="grid grid-cols-12 gap-5 lg:gap-6 items-start">
                 
                 {/* Lista de pacientes con diseño de Tarjetas Separadas */}
                 <div className="col-span-12 lg:col-span-4 bg-white border border-outline-light rounded-xl overflow-hidden shadow-2xs flex flex-col">
@@ -91,13 +98,13 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
 
                 {/* Área de Trabajo Médico */}
                 {pacienteActual ? (
-                  <div className="col-span-12 lg:col-span-8 bg-white border border-outline-light rounded-xl p-6 shadow-2xs">
-                    <div className="flex justify-between items-center border-b border-outline-light pb-4 mb-4">
-                      <div>
-                        <h2 className="text-xl font-bold text-slate-900">{pacienteActual.paciente}</h2>
+                  <div className="col-span-12 lg:col-span-8 bg-white border border-outline-light rounded-xl p-4 sm:p-6 shadow-2xs">
+                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 border-b border-outline-light pb-4 mb-4">
+                      <div className="min-w-0">
+                        <h2 className="text-lg sm:text-xl font-bold text-slate-900">{pacienteActual.paciente}</h2>
                         <p className="text-xs text-slate-500 mt-1">Motivo: {pacienteActual.motivo}</p>
                       </div>
-                      <span className="px-3 py-1 bg-slate-100 text-slate-600 font-mono text-xs rounded border">
+                      <span className="self-start sm:self-auto px-3 py-1 bg-slate-100 text-slate-600 font-mono text-xs rounded border shrink-0">
                         Expediente #{pacienteActual.id}
                       </span>
                     </div>
@@ -129,12 +136,12 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                         ></textarea>
                       </div>
 
-                      <div className="flex flex-wrap justify-end gap-3 pt-4 border-t border-outline-light mt-2">
-                        <button className="px-4 py-2 border border-outline-light text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors">
+                      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-outline-light mt-2">
+                        <button className="w-full sm:w-auto px-4 py-2.5 sm:py-2 border border-outline-light text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors">
                           Guardar Borrador
                         </button>
                         <button 
-                          className="px-4 py-2 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary-hover shadow-xs flex items-center gap-1.5 transition-colors"
+                          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary-hover shadow-xs flex items-center justify-center gap-1.5 transition-colors"
                           onClick={handleEmitirReceta}
                         >
                           <span className="material-symbols-outlined text-[16px]">check_circle</span>
@@ -144,7 +151,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                     </div>
                   </div>
                 ) : (
-                  <div className="col-span-12 lg:col-span-8 bg-slate-50 border border-outline-light rounded-xl p-12 shadow-2xs flex flex-col items-center justify-center text-slate-400">
+                  <div className="col-span-12 lg:col-span-8 bg-slate-50 border border-outline-light rounded-xl p-8 sm:p-12 shadow-2xs flex flex-col items-center justify-center text-center text-slate-400">
                     <span className="material-symbols-outlined text-4xl mb-3">task_alt</span>
                     <h2 className="text-lg font-bold text-slate-600">Jornada finalizada</h2>
                     <p className="text-xs mt-1">No tienes más pacientes en espera por el momento.</p>
