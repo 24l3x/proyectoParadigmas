@@ -1,27 +1,143 @@
-import React, { useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Login from './pages/Login';
 import DashboardSecretaria from './pages/DashboardSecretaria';
 import PortalPaciente from './pages/PortalPaciente';
 import DashboardDoctor from './pages/DashboardDoctor';
 
-function App() {
-  const [usuarioActual, setUsuarioActual] = useState(null);
-  const [vistaActual, setVistaActual] = useState('login');
+const SESSION_KEY = 'carepoint_sesion';
+const TIEMPO_INACTIVIDAD_MS = 15 * 60 * 1000; // 15 minutos sin uso
 
-  const handleLogout = () => {
+const leerSesionGuardada = () => {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const sesion = JSON.parse(raw);
+    if (!sesion?.usuario) return null;
+
+    if (sesion.ultimaActividad && Date.now() - sesion.ultimaActividad >= TIEMPO_INACTIVIDAD_MS) {
+      sessionStorage.removeItem(SESSION_KEY);
+      return { expirada: true };
+    }
+
+    return sesion;
+  } catch {
+    sessionStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+};
+
+function App() {
+  const [sesionInicial] = useState(() => leerSesionGuardada());
+  const [usuarioActual, setUsuarioActual] = useState(() => sesionInicial?.usuario || null);
+  const [vistaActual, setVistaActual] = useState(() => sesionInicial?.vista || 'login');
+  const [avisoSesion, setAvisoSesion] = useState(() =>
+    sesionInicial?.expirada ? 'Tu sesión se cerró automáticamente por inactividad.' : ''
+  );
+
+  const ultimaActividadRef = useRef(0);
+  const ultimoGuardadoRef = useRef(0);
+
+  const cerrarSesion = useCallback((motivo = '') => {
+    sessionStorage.removeItem(SESSION_KEY);
     setUsuarioActual(null);
     setVistaActual('login');
-  };
+    setAvisoSesion(motivo);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    cerrarSesion('');
+  }, [cerrarSesion]);
 
   const handleLoginSuccess = (usuario) => {
-    setUsuarioActual(usuario);
-    
-    // Normalizamos el rol a minúsculas y le quitamos espacios extra 
-    // para que coincida perfectamente con nuestras vistas
     const rolSeguro = usuario.rol ? String(usuario.rol).toLowerCase().trim() : 'login';
-    
+    const ahora = Date.now();
+    ultimaActividadRef.current = ahora;
+    ultimoGuardadoRef.current = ahora;
+    setAvisoSesion('');
+    setUsuarioActual(usuario);
     setVistaActual(rolSeguro);
+    try {
+      sessionStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({ usuario, vista: rolSeguro, ultimaActividad: ahora })
+      );
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
   };
+
+  // Mantener sincronizada la vista y el usuario en sessionStorage (se limpia al cerrar la pestaña/ventana)
+  useEffect(() => {
+    if (!usuarioActual) return;
+    try {
+      const ahora = Date.now();
+      if (!ultimaActividadRef.current) {
+        ultimaActividadRef.current = ahora;
+      }
+      sessionStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+          usuario: usuarioActual,
+          vista: vistaActual,
+          ultimaActividad: ultimaActividadRef.current,
+        })
+      );
+    } catch {
+      // Ignorar si sessionStorage no está disponible
+    }
+  }, [usuarioActual, vistaActual]);
+
+  // Cierre automático por inactividad
+  useEffect(() => {
+    if (!usuarioActual) return;
+
+    if (!ultimaActividadRef.current) {
+      ultimaActividadRef.current = Date.now();
+    }
+
+    const registrarActividad = () => {
+      const ahora = Date.now();
+      ultimaActividadRef.current = ahora;
+
+      // Actualizamos sessionStorage como máximo cada 5s para evitar escrituras excesivas
+      if (ahora - ultimoGuardadoRef.current >= 5000) {
+        ultimoGuardadoRef.current = ahora;
+        try {
+          const raw = sessionStorage.getItem(SESSION_KEY);
+          if (raw) {
+            const sesion = JSON.parse(raw);
+            sesion.ultimaActividad = ahora;
+            sessionStorage.setItem(SESSION_KEY, JSON.stringify(sesion));
+          }
+        } catch {
+          // Ignorar errores de almacenamiento
+        }
+      }
+    };
+
+    const verificarInactividad = () => {
+      if (Date.now() - ultimaActividadRef.current >= TIEMPO_INACTIVIDAD_MS) {
+        cerrarSesion('Tu sesión se cerró automáticamente por inactividad.');
+      }
+    };
+
+    const manejarVisibilidad = () => {
+      if (document.visibilityState === 'visible') {
+        verificarInactividad();
+      }
+    };
+
+    const eventos = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+    eventos.forEach((ev) => window.addEventListener(ev, registrarActividad, { passive: true }));
+    document.addEventListener('visibilitychange', manejarVisibilidad);
+    const intervalo = setInterval(verificarInactividad, 15000);
+
+    return () => {
+      eventos.forEach((ev) => window.removeEventListener(ev, registrarActividad));
+      document.removeEventListener('visibilitychange', manejarVisibilidad);
+      clearInterval(intervalo);
+    };
+  }, [usuarioActual, cerrarSesion]);
 
   /* ==================== INICIO FUNCIÓN VISTA DEMO ====================
   const setDemoUser = (rol) => {
@@ -35,7 +151,7 @@ function App() {
   return (
     <div>
       {(!usuarioActual || vistaActual === 'login') && (
-        <Login onLoginSuccess={handleLoginSuccess} />
+        <Login onLoginSuccess={handleLoginSuccess} avisoSesion={avisoSesion} />
       )}
       
       {usuarioActual && vistaActual === 'secretaria' && (

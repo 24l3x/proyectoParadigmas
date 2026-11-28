@@ -15,7 +15,7 @@ const reglasSeguridad = [tieneLongitud, tieneNumero, tieneMayuscula, tieneMinusc
 const evaluarContrasena = (contrasena, listaDeReglas) => listaDeReglas.every(regla => regla(contrasena));
 const evaluarCorreo = (usuario, reglasUsuario) => reglasUsuario.every(regla => regla(usuario));
 
-const Login = ({ onLoginSuccess }) => {
+const Login = ({ onLoginSuccess, avisoSesion = '' }) => {
   const [usuario, setUsuario] = useState("");
   const [contrasena, setContrasena] = useState("");
   const [mensajeError, setMensajeError] = useState("");
@@ -121,6 +121,10 @@ const Login = ({ onLoginSuccess }) => {
                 </button>
               </div>
             </div>
+
+            {avisoSesion && !mensajeError && (
+              <p className="mensaje-aviso-sesion">{avisoSesion}</p>
+            )}
 
             {mensajeError && <p className="mensaje-error-login">{mensajeError}</p>}
 
