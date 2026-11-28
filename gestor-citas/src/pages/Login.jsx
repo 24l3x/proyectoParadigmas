@@ -120,11 +120,6 @@ const Login = ({ onLoginSuccess }) => {
                   </span>
                 </button>
               </div>
-              <ul className="password-rules">
-                <li>Mínimo 8 caracteres</li>
-                <li>Al menos 1 mayúscula y 1 minúscula</li>
-                <li>Al menos 1 número y 1 carácter especial (!@#$%^&*)</li>
-              </ul>
             </div>
 
             {mensajeError && <p className="mensaje-error-login">{mensajeError}</p>}

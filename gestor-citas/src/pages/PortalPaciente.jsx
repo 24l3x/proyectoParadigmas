@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import CambiarContrasenaModal from '../components/CambiarContrasenaModal';
 
 const doctoresGuardia = [
   { id: 1, num_empleado: 'EMP-001', nombre: 'Dr. Alejandro Ruiz', especialidad: 'Medicina General', consultorio: 'Consultorio 101', recomendado: true },
@@ -108,6 +109,26 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
   const [pacienteEncontrado, setPacienteEncontrado] = useState(null);
   const [buscandoPaciente, setBuscandoPaciente] = useState(false);
   const [cargando, setCargando] = useState(false);
+  const [menuPerfilAbierto, setMenuPerfilAbierto] = useState(false);
+  const [mostrarCambiarContrasena, setMostrarCambiarContrasena] = useState(false);
+  const [avisoExito, setAvisoExito] = useState('');
+  const menuPerfilRef = useRef(null);
+
+  useEffect(() => {
+    if (!avisoExito) return;
+    const timeout = setTimeout(() => setAvisoExito(''), 4000);
+    return () => clearTimeout(timeout);
+  }, [avisoExito]);
+
+  useEffect(() => {
+    const manejarClickFuera = (e) => {
+      if (menuPerfilRef.current && !menuPerfilRef.current.contains(e.target)) {
+        setMenuPerfilAbierto(false);
+      }
+    };
+    document.addEventListener('mousedown', manejarClickFuera);
+    return () => document.removeEventListener('mousedown', manejarClickFuera);
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -295,26 +316,96 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
   );
 
   return (
-    <div className="min-h-screen bg-slate-50/60 py-5 sm:py-8 px-3 sm:px-4 font-body text-on-surface flex flex-col items-center overflow-x-hidden">
-      <div className="w-full max-w-4xl flex flex-col gap-4 sm:gap-5">
-        
-        {/* Cabecera Principal */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white px-4 sm:px-6 py-3.5 sm:py-4 rounded-xl border border-outline-light shadow-sm">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="material-symbols-outlined text-primary text-2xl shrink-0">local_hospital</span>
-            <span className="font-headline font-bold text-sm sm:text-base truncate">
-              {rol === 'secretaria' ? 'CarePoint • Nueva Cita (Administración)' : 'CarePoint • Portal de Pacientes'}
-            </span>
-          </div>
-          {rol === 'paciente' && (
-            <div className="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-outline-light/60">
-              <span className="text-xs font-medium text-on-surface-muted truncate">
-                Hola, {usuario?.nombre} {usuario?.num_paciente ? `(${usuario.num_paciente})` : ''}
-              </span>
-              <button onClick={onLogout} className="text-xs font-bold text-red-600 hover:underline shrink-0">Salir</button>
-            </div>
-          )}
+    <div className="min-h-screen bg-slate-50/60 font-body text-on-surface flex flex-col items-center overflow-x-hidden">
+      {/* Barra Superior estilo CarePoint */}
+      <header className="fixed top-0 left-0 right-0 h-16 bg-white border-b border-outline-light z-30 px-4 sm:px-8 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="material-symbols-outlined text-primary text-2xl shrink-0">local_hospital</span>
+          <span className="font-headline font-bold text-base tracking-tight text-on-surface truncate">
+            CarePoint
+          </span>
+          <span className="hidden sm:inline text-xs text-on-surface-muted border-l border-outline-light pl-2.5 truncate">
+            {rol === 'secretaria' ? 'Nueva Cita (Administración)' : 'Portal de Pacientes'}
+          </span>
         </div>
+
+        {rol === 'paciente' && (
+          <div className="relative" ref={menuPerfilRef}>
+            <button
+              type="button"
+              onClick={() => setMenuPerfilAbierto((prev) => !prev)}
+              className="flex items-center gap-2.5 sm:gap-3 rounded-xl px-1.5 py-1 hover:bg-slate-50 transition-colors focus:outline-none"
+              aria-label="Menú de usuario"
+              aria-expanded={menuPerfilAbierto}
+            >
+              <div className="hidden sm:block text-right">
+                <span className="block font-headline font-semibold text-xs text-on-surface capitalize">
+                  {usuario?.nombre || 'Paciente'}
+                </span>
+                <span className="block text-[11px] text-on-surface-muted">
+                  Paciente{usuario?.num_paciente ? ` • ${usuario.num_paciente}` : ''}
+                </span>
+              </div>
+              <div className="w-9 h-9 rounded-full bg-teal-100 text-teal-800 border border-teal-200/80 flex items-center justify-center font-bold text-xs uppercase shrink-0 hover:ring-2 hover:ring-primary/30 transition-all">
+                {usuario?.nombre ? usuario.nombre.trim().charAt(0) : 'P'}
+              </div>
+            </button>
+
+            {menuPerfilAbierto && (
+              <div className="absolute right-0 mt-2 w-56 bg-white border border-outline-light rounded-xl shadow-lg py-1.5 z-40">
+                <div className="px-3.5 py-2 border-b border-outline-light/70 sm:hidden">
+                  <span className="block font-headline font-semibold text-xs text-on-surface capitalize truncate">
+                    {usuario?.nombre || 'Paciente'}
+                  </span>
+                  <span className="block text-[11px] text-on-surface-muted">
+                    Paciente{usuario?.num_paciente ? ` • ${usuario.num_paciente}` : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuPerfilAbierto(false);
+                    setMostrarCambiarContrasena(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-on-surface hover:bg-slate-50 flex items-center gap-2.5 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-primary">lock_reset</span>
+                  <span>Cambiar contraseña</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuPerfilAbierto(false);
+                    onLogout();
+                  }}
+                  className="w-full px-3.5 py-2.5 text-left text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors border-t border-outline-light/60"
+                >
+                  <span className="material-symbols-outlined text-[18px]">logout</span>
+                  <span>Cerrar sesión</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+
+      <div className="w-full max-w-4xl pt-20 sm:pt-24 pb-8 px-3 sm:px-4 flex flex-col gap-4 sm:gap-5">
+        {avisoExito && (
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px] text-emerald-700 shrink-0">check_circle</span>
+              <span>{avisoExito}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAvisoExito('')}
+              className="text-emerald-700 hover:text-emerald-900 flex items-center justify-center shrink-0"
+              aria-label="Cerrar aviso"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        )}
 
         {/* Reloj en Tiempo Real (Limpiado) */}
         <div className="bg-teal-900 text-white px-4 sm:px-5 py-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -617,6 +708,14 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
           </form>
         )}
       </div>
+
+      {mostrarCambiarContrasena && (
+        <CambiarContrasenaModal
+          usuario={usuario}
+          onCerrar={() => setMostrarCambiarContrasena(false)}
+          onExito={(mensaje) => setAvisoExito(mensaje)}
+        />
+      )}
     </div>
   );
 };

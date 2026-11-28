@@ -1,6 +1,13 @@
 import React from 'react';
 
-const SidebarHospital = ({ pestañaActiva, setPestañaActiva, onLogout, menuAbierto = false, onCerrarMenu }) => {
+const SidebarHospital = ({
+  pestañaActiva,
+  setPestañaActiva,
+  onLogout,
+  menuAbierto = false,
+  onCerrarMenu,
+  mostrarRegistroPaciente = false,
+}) => {
   const seleccionarPestaña = (pestaña) => {
     setPestañaActiva(pestaña);
     if (onCerrarMenu) onCerrarMenu();
@@ -64,6 +71,20 @@ const SidebarHospital = ({ pestañaActiva, setPestañaActiva, onLogout, menuAbie
                 <span className="material-symbols-outlined text-[20px]">calendar_month</span>
                 <span className="text-[13px]">Calendario Semanal</span>
               </button>
+              {mostrarRegistroPaciente && (
+                <button
+                  type="button"
+                  onClick={() => seleccionarPestaña('registrar-paciente')}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                    pestañaActiva === 'registrar-paciente'
+                      ? 'bg-teal-50/80 text-primary font-semibold'
+                      : 'text-on-surface-variant hover:text-on-surface hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[20px]">person_add</span>
+                  <span className="text-[13px]">Registrar Paciente</span>
+                </button>
+              )}
             </nav>
           </div>
         </div>

@@ -36,6 +36,23 @@ def login(req: schemas.LoginRequest, db: Session = Depends(get_db)):
     }
 
 
+@app.put("/api/usuarios/cambiar-contrasena")
+def cambiar_contrasena(req: schemas.CambiarContrasenaRequest, db: Session = Depends(get_db)):
+    usuario = db.query(models.Usuario).filter(
+        models.Usuario.id_usuario == req.id_usuario
+    ).first()
+
+    if not usuario:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+
+    try:
+        usuario.cambiarContrasena(db, req.contrasena_actual, req.nueva_contrasena)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return {"mensaje": "Contraseña actualizada exitosamente."}
+
+
 @app.get("/api/pacientes/buscar/{criterio}")
 def buscar_paciente(criterio: str, db: Session = Depends(get_db)):
     asistente = models.Asistente()
@@ -48,6 +65,67 @@ def buscar_paciente(criterio: str, db: Session = Depends(get_db)):
         "apellidos": paciente.apellidos,
         "estado_clinico": paciente.estado_clinico
     }
+
+
+@app.post("/api/pacientes", response_model=schemas.PacienteResponse)
+def registrar_paciente(
+    req: schemas.PacienteCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db)
+):
+    asistente = db.query(models.Asistente).filter(
+        models.Asistente.id_usuario == req.creada_por_usuario
+    ).first()
+
+    if not asistente and str(req.creada_por_usuario) != "00000000-0000-0000-0000-000000000000":
+        from sqlalchemy.sql import text
+        row = db.execute(
+            text("SELECT id_usuario, rol FROM usuario WHERE id_usuario = :uid"),
+            {"uid": req.creada_por_usuario}
+        ).mappings().first()
+        if row:
+            rol_str = (row["rol"] or "").lower().strip()
+            if rol_str in ("secretaria", "asistente"):
+                asistente = models.Asistente(id_usuario=row["id_usuario"], rol=row["rol"])
+
+    if not asistente:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo la asistente/secretaria tiene permisos para registrar nuevos pacientes."
+        )
+
+    try:
+        nuevo_paciente, contrasena_generada = asistente.registrarPaciente(
+            db,
+            nombre=req.nombre,
+            apellidos=req.apellidos,
+            correo=req.correo,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    nombre_completo = f"{nuevo_paciente.nombre} {nuevo_paciente.apellidos}".strip()
+    servicio_correo = ServicioCorreo()
+    background_tasks.add_task(
+        servicio_correo.enviar_credenciales_paciente,
+        destinatario=nuevo_paciente.correo,
+        nombre_paciente=nombre_completo,
+        num_paciente=nuevo_paciente.num_paciente,
+        correo_acceso=nuevo_paciente.correo,
+        contrasena=contrasena_generada,
+    )
+
+    return schemas.PacienteResponse(
+        id_usuario=nuevo_paciente.id_usuario,
+        num_paciente=nuevo_paciente.num_paciente,
+        nombre=nuevo_paciente.nombre,
+        apellidos=nuevo_paciente.apellidos,
+        correo=nuevo_paciente.correo,
+        rol=nuevo_paciente.rol,
+        estado=nuevo_paciente.estado,
+        estado_clinico=nuevo_paciente.estado_clinico,
+        mensaje=f"Paciente {nuevo_paciente.num_paciente} registrado exitosamente. Las credenciales se enviaron a {nuevo_paciente.correo}.",
+    )
 
 
 @app.get("/api/citas", response_model=List[schemas.CitaResponse])

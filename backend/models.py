@@ -1,4 +1,8 @@
 from datetime import datetime
+import re
+import secrets
+import string
+import uuid
 from sqlalchemy import Column, Integer, String, Date, Time, ForeignKey, func, case
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import declarative_base, relationship, Session
@@ -27,6 +31,30 @@ class Usuario(Base):
 
     def validarContrasena(self, password_input: str) -> bool: 
         return self.contrasena == password_input
+
+    @staticmethod
+    def validarEstructuraContrasena(contrasena: str) -> bool:
+        if not contrasena or len(contrasena) < 8:
+            return False
+        tiene_mayuscula = bool(re.search(r"[A-Z]", contrasena))
+        tiene_minuscula = bool(re.search(r"[a-z]", contrasena))
+        tiene_numero = bool(re.search(r"\d", contrasena))
+        tiene_especial = bool(re.search(r"[!@#$%^&*]", contrasena))
+        return tiene_mayuscula and tiene_minuscula and tiene_numero and tiene_especial
+
+    def cambiarContrasena(self, db: Session, contrasena_actual: str, nueva_contrasena: str):
+        if not self.validarContrasena(contrasena_actual):
+            raise ValueError("La contraseña actual es incorrecta.")
+        if not self.validarEstructuraContrasena(nueva_contrasena):
+            raise ValueError(
+                "La nueva contraseña debe tener mínimo 8 caracteres, al menos 1 mayúscula, 1 minúscula, 1 número y 1 carácter especial (!@#$%^&*)."
+            )
+        if nueva_contrasena == contrasena_actual:
+            raise ValueError("La nueva contraseña debe ser diferente a la contraseña actual.")
+        self.contrasena = nueva_contrasena
+        db.commit()
+        db.refresh(self)
+        return True
 
     @classmethod
     def iniciarSesion(cls, db: Session, correo_input: str, contrasena_input: str):
@@ -159,6 +187,81 @@ class Asistente(Empleado):
         db.commit()
         db.refresh(cita)
         return cita
+
+    @staticmethod
+    def generarContrasenaSegura(longitud: int = 8) -> str:
+        mayusculas = string.ascii_uppercase
+        minusculas = string.ascii_lowercase
+        digitos = string.digits
+        especiales = "!@#$%^&*"
+
+        caracteres = [
+            secrets.choice(mayusculas),
+            secrets.choice(minusculas),
+            secrets.choice(digitos),
+            secrets.choice(especiales),
+        ]
+        pool = mayusculas + minusculas + digitos + especiales
+        while len(caracteres) < longitud:
+            caracteres.append(secrets.choice(pool))
+
+        secrets.SystemRandom().shuffle(caracteres)
+        return "".join(caracteres)
+
+    @staticmethod
+    def generarSiguienteNumPaciente(db: Session, base_minima: int = 5) -> str:
+        registros = db.query(Paciente.num_paciente).filter(
+            Paciente.num_paciente.ilike("PAC-%")
+        ).all()
+
+        max_num = base_minima
+        for (num_pac,) in registros:
+            if not num_pac:
+                continue
+            coincidencia = re.fullmatch(r"PAC-(\d+)", num_pac.strip(), re.IGNORECASE)
+            if coincidencia:
+                valor = int(coincidencia.group(1))
+                if valor > max_num:
+                    max_num = valor
+
+        return f"PAC-{max_num + 1:03d}"
+
+    def registrarPaciente(self, db: Session, nombre: str, apellidos: str, correo: str):
+        nombre_limpio = (nombre or "").strip()
+        apellidos_limpios = (apellidos or "").strip()
+        correo_limpio = (correo or "").strip().lower()
+
+        if not nombre_limpio or not apellidos_limpios or not correo_limpio:
+            raise ValueError("Nombre, apellidos y correo electrónico son obligatorios.")
+
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", correo_limpio):
+            raise ValueError("Ingresa un correo electrónico válido.")
+
+        existente = db.query(Usuario).filter(
+            func.lower(Usuario.correo) == correo_limpio
+        ).first()
+        if existente:
+            raise ValueError("Ya existe un usuario registrado con ese correo electrónico.")
+
+        contrasena_generada = self.generarContrasenaSegura(8)
+        num_paciente = self.generarSiguienteNumPaciente(db, base_minima=5)
+
+        nuevo_paciente = Paciente(
+            id_usuario=uuid.uuid4(),
+            nombre=nombre_limpio,
+            apellidos=apellidos_limpios,
+            correo=correo_limpio,
+            contrasena=contrasena_generada,
+            rol="paciente",
+            estado="Activo",
+            num_paciente=num_paciente,
+            estado_clinico="Estable",
+        )
+
+        db.add(nuevo_paciente)
+        db.commit()
+        db.refresh(nuevo_paciente)
+        return nuevo_paciente, contrasena_generada
 
 
 class Admin(Empleado):

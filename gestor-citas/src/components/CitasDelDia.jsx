@@ -26,7 +26,7 @@ const obtenerIniciales = (nombre) => {
   return (partes[0][0] + partes[1][0]).toUpperCase();
 };
 
-const CitasDelDia = ({ onCambiarVista, usuario }) => {
+const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente }) => {
   const [ahora, setAhora] = useState(() => new Date());
   const [citas, setCitas] = useState([]);
   const [citaSeleccionada, setCitaSeleccionada] = useState(null);
@@ -165,7 +165,7 @@ const CitasDelDia = ({ onCambiarVista, usuario }) => {
           <h1 className="font-headline text-xl sm:text-2xl font-bold text-on-surface tracking-tight">Citas Registradas (Base de Datos)</h1>
           <p className="text-xs text-on-surface-muted mt-0.5">Sincronizado en tiempo real con el Backend</p>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             onClick={() => cargarCitasBackend(false)}
             className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
@@ -174,9 +174,19 @@ const CitasDelDia = ({ onCambiarVista, usuario }) => {
             <span className="material-symbols-outlined text-[16px]">refresh</span>
             <span>{cargando ? 'Sincronizando...' : 'Actualizar BD'}</span>
           </button>
+          {onRegistrarPaciente && (
+            <button
+              onClick={onRegistrarPaciente}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 bg-teal-50 border border-teal-200 text-primary rounded-lg text-xs font-semibold hover:bg-teal-100/70 transition-colors"
+              type="button"
+            >
+              <span className="material-symbols-outlined text-[17px]">person_add</span>
+              <span>Nuevo Paciente</span>
+            </button>
+          )}
           <button 
             onClick={() => onCambiarVista('nueva-cita-secretaria')} 
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-xs transition-colors" 
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-xs transition-colors" 
             type="button"
           >
             <span className="material-symbols-outlined text-[18px]">add</span>

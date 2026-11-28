@@ -140,3 +140,62 @@ class ServicioCorreo:
         except Exception as e:
             print(f"Error al enviar correo SMTP de cancelación: {e}")
             return False
+
+    def enviar_credenciales_paciente(
+        self,
+        destinatario: str,
+        nombre_paciente: str,
+        num_paciente: str,
+        correo_acceso: str,
+        contrasena: str,
+    ) -> bool:
+        if not self.remitente or not self.password or not destinatario:
+            print("Aviso: Faltan credenciales SMTP o correo de destinatario.")
+            return False
+
+        mensaje = MIMEMultipart("alternative")
+        mensaje["Subject"] = "Bienvenido a CarePoint - Tus credenciales de acceso"
+        mensaje["From"] = formataddr((self.display_name, self.remitente))
+        mensaje["To"] = destinatario
+
+        cuerpo_html = f"""
+        <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+          <div style="background-color: #0f766e; color: #ffffff; padding: 18px 24px;">
+            <h2 style="margin: 0; font-size: 18px;">CarePoint • Bienvenido al Portal de Pacientes</h2>
+          </div>
+          <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
+            <p style="margin-top: 0;">Hola <strong>{nombre_paciente}</strong>,</p>
+            <p>Tu cuenta de paciente ha sido creada exitosamente. A continuación te compartimos tus datos de acceso:</p>
+            <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #f8fafc; border-radius: 8px;">
+              <tr>
+                <td style="padding: 10px 14px; color: #64748b;">Número de Paciente</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{num_paciente}</td>
+              </tr>
+              <tr>
+                <td style="padding: 10px 14px; color: #64748b;">Correo de acceso</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{correo_acceso}</td>
+              </tr>
+              <tr>
+                <td style="padding: 10px 14px; color: #64748b;">Contraseña</td>
+                <td style="padding: 10px 14px; font-weight: bold; font-family: monospace; font-size: 15px;">{contrasena}</td>
+              </tr>
+            </table>
+            <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+              Guarda estas credenciales en un lugar seguro para consultar y agendar tus citas en CarePoint.
+            </p>
+          </div>
+        </div>
+        """
+
+        mensaje.attach(MIMEText(cuerpo_html, "html", "utf-8"))
+
+        try:
+            with smtplib.SMTP(self.smtp_server, self.smtp_port) as servidor:
+                servidor.starttls()
+                servidor.login(self.remitente, self.password)
+                servidor.sendmail(self.remitente, destinatario, mensaje.as_string())
+            print(f"Correo de bienvenida enviado a {destinatario} ({num_paciente})")
+            return True
+        except Exception as e:
+            print(f"Error al enviar correo SMTP de bienvenida: {e}")
+            return False

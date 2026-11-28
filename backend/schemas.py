@@ -40,3 +40,32 @@ class CitaResponse(CitaBase):
         
 class CheckInRequest(BaseModel):
     id_usuario: UUID
+
+
+class PacienteCreate(BaseModel):
+    nombre: str
+    apellidos: str
+    correo: str
+    creada_por_usuario: UUID
+
+
+class PacienteResponse(BaseModel):
+    id_usuario: UUID
+    num_paciente: str
+    nombre: str
+    apellidos: str
+    correo: str
+    rol: str
+    estado: str
+    estado_clinico: Optional[str] = None
+    mensaje: Optional[str] = None
+
+    class Config:
+        orm_mode = True
+        from_attributes = True
+
+
+class CambiarContrasenaRequest(BaseModel):
+    id_usuario: UUID
+    contrasena_actual: str
+    nueva_contrasena: str
