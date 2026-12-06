@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import CambiarContrasenaModal from '../components/CambiarContrasenaModal';
+import EditarCitaModal from '../components/EditarCitaModal';
+import LogoDoma from '../components/LogoDoma';
+import { imprimirRecetaPDF } from '../utils/imprimirRecetaPDF';
 
 const doctoresGuardia = [
   { id: 1, num_empleado: 'EMP-001', nombre: 'Dr. Alejandro Ruiz', especialidad: 'Medicina General', consultorio: 'Consultorio 101', recomendado: true },
@@ -93,8 +96,9 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
   const [diasDisponibles] = useState(() => generarDiasDisponibles(new Date()));
 
   const [citasHistorial, setCitasHistorial] = useState([]);
+  const [citasAgendaGlobal, setCitasAgendaGlobal] = useState([]);
   const [recetasHistorial, setRecetasHistorial] = useState([]);
-  const [cargandoCitas, setCargandoCitas] = useState(false);
+  const [citaEditando, setCitaEditando] = useState(null);
 
   const [diaElegido, setDiaElegido] = useState(() => diasDisponibles[0]);
   const [horaElegida, setHoraElegida] = useState(() => {
@@ -138,20 +142,26 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
     return () => clearInterval(timer);
   }, []);
 
-  const obtenerCitasBackend = useCallback(async (silencioso = false) => {
-    if (!silencioso) setCargandoCitas(true);
+  const obtenerCitasBackend = useCallback(async () => {
     try {
       const filtro = rol === 'paciente' && usuario?.num_paciente
         ? `?num_paciente=${encodeURIComponent(usuario.num_paciente)}`
         : '';
-      const peticiones = [fetch(`/api/citas${filtro}`)];
+      const peticiones = [
+        fetch(`/api/citas${filtro}`),
+        fetch('/api/citas'),
+      ];
       if (rol === 'paciente' && usuario?.num_paciente) {
         peticiones.push(fetch(`/api/recetas?num_paciente=${encodeURIComponent(usuario.num_paciente)}`));
       }
-      const [respuesta, respuestaRecetas] = await Promise.all(peticiones);
+      const [respuesta, respuestaTodas, respuestaRecetas] = await Promise.all(peticiones);
       if (respuesta.ok) {
         const datos = await respuesta.json();
         setCitasHistorial(datos);
+      }
+      if (respuestaTodas && respuestaTodas.ok) {
+        const datosTodas = await respuestaTodas.json();
+        setCitasAgendaGlobal(datosTodas);
       }
       if (respuestaRecetas && respuestaRecetas.ok) {
         const datosRecetas = await respuestaRecetas.json();
@@ -159,15 +169,13 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
       }
     } catch (error) {
       console.error('Error al obtener datos del backend:', error);
-    } finally {
-      if (!silencioso) setCargandoCitas(false);
     }
   }, [rol, usuario?.num_paciente]);
 
   useEffect(() => {
-    obtenerCitasBackend(false);
+    obtenerCitasBackend();
     const intervalo = setInterval(() => {
-      obtenerCitasBackend(true);
+      obtenerCitasBackend();
     }, 5000);
     return () => clearInterval(intervalo);
   }, [obtenerCitasBackend]);
@@ -281,7 +289,11 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
       return alert('No es posible cancelar esta cita debido a la regla de 48 horas de anticipación.');
     }
 
-    if (!confirm(`¿Estás seguro de cancelar la cita #${cita.num_cita}?`)) {
+    const motivoCancel = window.prompt(
+      `Ingresa el motivo de cancelación para la cita #${cita.num_cita}:`,
+      'Cancelada por el paciente desde el portal'
+    );
+    if (motivoCancel === null) {
       return;
     }
 
@@ -289,7 +301,9 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
       const respuesta = await fetch(`/api/citas/${cita.num_cita}/cancelar`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mot_cancelacion: 'Cancelada por el paciente desde el portal' })
+        body: JSON.stringify({
+          mot_cancelacion: motivoCancel.trim() || 'Cancelada por el paciente desde el portal'
+        })
       });
 
       if (respuesta.ok) {
@@ -326,15 +340,12 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
 
   return (
     <div className="min-h-screen bg-slate-50/60 font-body text-on-surface flex flex-col items-center overflow-x-hidden">
-      {/* Barra Superior estilo CarePoint */}
+      {/* Barra Superior — Clínica DOMA */}
       <header className="fixed top-0 left-0 right-0 h-16 bg-white border-b border-outline-light z-30 px-4 sm:px-8 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="material-symbols-outlined text-primary text-2xl shrink-0">local_hospital</span>
-          <span className="font-headline font-bold text-base tracking-tight text-on-surface truncate">
-            CarePoint
-          </span>
-          <span className="hidden sm:inline text-xs text-on-surface-muted border-l border-outline-light pl-2.5 truncate">
-            {rol === 'secretaria' ? 'Nueva Cita (Administración)' : 'Portal de Pacientes'}
+        <div className="flex items-center gap-3 min-w-0">
+          <LogoDoma tamano="sm" mostrarSubtitulo={true} />
+          <span className="hidden sm:inline text-xs text-on-surface-muted border-l border-outline-light pl-3 truncate">
+            {rol === 'secretaria' ? 'Nueva Cita (Recepción)' : 'Portal de Pacientes'}
           </span>
         </div>
 
@@ -416,13 +427,13 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
           </div>
         )}
 
-        {/* Reloj en Tiempo Real (Limpiado) */}
-        <div className="bg-teal-900 text-white px-4 sm:px-5 py-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Reloj en Tiempo Real — Clínica DOMA */}
+        <div className="bg-primary text-white px-4 sm:px-5 py-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-teal-300 text-2xl shrink-0">schedule</span>
+            <span className="material-symbols-outlined text-sage text-2xl shrink-0">schedule</span>
             <div>
               <p className="text-xs font-bold capitalize tracking-wide">{fechaHoyTexto}</p>
-              <p className="text-[11px] text-teal-200">
+              <p className="text-[11px] text-sage-light/90">
                 Hora actual del sistema: <strong className="font-mono text-white">{horaHoyTexto}</strong>
               </p>
             </div>
@@ -440,14 +451,6 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                 </p>
               </div>
               <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  onClick={() => obtenerCitasBackend(false)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
-                  type="button"
-                >
-                  <span className="material-symbols-outlined text-[16px]">refresh</span>
-                  <span>{cargandoCitas ? 'Actualizando...' : 'Sincronizar BD'}</span>
-                </button>
                 <button 
                   onClick={() => onCambiarVista('nueva-cita-paciente')} 
                   className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-xs transition-colors" 
@@ -524,16 +527,25 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
 
                         {!bloqueadaCancelacion && !yaPaso && (
                           puedeCancelar ? (
-                            <button
-                              onClick={() => handleCancelar(cita)}
-                              className="px-3 py-1.5 bg-red-50 border border-red-200 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-100 transition-colors"
-                              type="button"
-                            >
-                              Cancelar cita
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => setCitaEditando(cita)}
+                                className="px-3 py-1.5 bg-sand-light border border-sand rounded-lg text-xs font-semibold text-sand-dark hover:bg-sand/20 transition-colors"
+                                type="button"
+                              >
+                                Editar
+                              </button>
+                              <button
+                                onClick={() => handleCancelar(cita)}
+                                className="px-3 py-1.5 bg-red-50 border border-red-200 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-100 transition-colors"
+                                type="button"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
                           ) : (
                             <span className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg font-medium">
-                              Cancelación no disponible
+                              Cambios no disponibles (&lt;48h)
                             </span>
                           )
                         )}
@@ -580,12 +592,22 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                           Expediente #{receta.id_expediente}
                         </span>
                       </div>
-                      <span className="text-[11px] text-slate-500">
-                        {receta.num_cita
-                          ? `Cita #${receta.num_cita}${receta.fecha_cita ? ` • ${formatearFechaLegible(receta.fecha_cita)}` : ''}`
-                          : 'Consulta médica'}
-                        {receta.nombre_medico ? ` • ${receta.nombre_medico}` : ''}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-slate-500">
+                          {receta.num_cita
+                            ? `Cita #${receta.num_cita}${receta.fecha_cita ? ` • ${formatearFechaLegible(receta.fecha_cita)}` : ''}`
+                            : 'Consulta médica'}
+                          {receta.nombre_medico ? ` • ${receta.nombre_medico}` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => imprimirRecetaPDF(receta)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-primary-light border border-sage text-primary rounded-lg text-[11px] font-semibold hover:bg-sage-light transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[14px]">picture_as_pdf</span>
+                          <span>PDF</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div>
@@ -713,10 +735,18 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {diaElegido.horas.map((hora) => {
-                      const hrs = calcularHorasRestantes(diaElegido.fechaISO, convertirHoraA24(hora), ahora);
-                      const disponibleParaAgendar = hrs >= 2;
+                      const hora24 = convertirHoraA24(hora);
+                      const hrs = calcularHorasRestantes(diaElegido.fechaISO, hora24, ahora);
+                      const estaOcupada = citasAgendaGlobal.some(
+                        (c) =>
+                          c.fecha === diaElegido.fechaISO &&
+                          String(c.hora || '').startsWith(hora24.slice(0, 5)) &&
+                          (c.num_empleado_medico || '').toLowerCase() === doctorAsignado.num_empleado.toLowerCase() &&
+                          (c.estado || '').trim().toLowerCase() !== 'cancelada'
+                      );
+                      const disponibleParaAgendar = hrs >= 2 && !estaOcupada;
                       const esCancelable = hrs >= 48;
-                      const activo = horaElegida === hora;
+                      const activo = horaElegida === hora && !estaOcupada;
 
                       return (
                         <button
@@ -737,10 +767,12 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                             !disponibleParaAgendar
                               ? 'text-slate-400'
                               : activo
-                              ? 'text-teal-100'
+                              ? 'text-sage-light'
                               : 'text-slate-500'
                           }`}>
-                            {!disponibleParaAgendar
+                            {estaOcupada
+                              ? 'Horario ocupado'
+                              : !disponibleParaAgendar
                               ? 'No disponible'
                               : !esCancelable
                               ? 'No podrá cancelarse'
@@ -799,9 +831,9 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
               </button>
               <button
                 type="submit"
-                disabled={cargando || horasParaSeleccion < 2}
+                disabled={cargando || horasParaSeleccion < 2 || pacienteEncontrado?.activo === false}
                 className={`w-full sm:w-2/3 py-3 text-white rounded-xl text-xs font-bold shadow-xs transition-colors ${
-                  cargando || horasParaSeleccion < 2
+                  cargando || horasParaSeleccion < 2 || pacienteEncontrado?.activo === false
                     ? 'bg-slate-400 cursor-not-allowed'
                     : 'bg-primary hover:bg-primary-hover'
                 }`}
@@ -818,6 +850,17 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
           usuario={usuario}
           onCerrar={() => setMostrarCambiarContrasena(false)}
           onExito={(mensaje) => setAvisoExito(mensaje)}
+        />
+      )}
+
+      {citaEditando && (
+        <EditarCitaModal
+          cita={citaEditando}
+          onCerrar={() => setCitaEditando(null)}
+          onGuardado={() => {
+            setAvisoExito(`La cita #${citaEditando.num_cita} fue reprogramada exitosamente.`);
+            obtenerCitasBackend(true);
+          }}
         />
       )}
     </div>

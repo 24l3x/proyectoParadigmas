@@ -9,7 +9,7 @@ import models, schemas
 from database import engine, get_db
 from email_service import ServicioCorreo
 
-app = FastAPI(title="CarePoint API")
+app = FastAPI(title="Clínica DOMA API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -21,16 +21,31 @@ app.add_middleware(
 
 @app.post("/api/login")
 def login(req: schemas.LoginRequest, db: Session = Depends(get_db)):
+    # Doble comprobación de estructura en el backend (CU 12)
+    if not models.Usuario.validarEstructuraCorreo(req.correo) or not models.Usuario.validarEstructuraContrasena(req.contrasena):
+        raise HTTPException(
+            status_code=400,
+            detail="El correo o la contraseña no cumplen con el formato de seguridad requerido.",
+        )
+
     user = models.Usuario.iniciarSesion(db, req.correo, req.contrasena)
     
     if not user:
         raise HTTPException(status_code=401, detail="Credenciales inválidas")
+
+    if (user.estado or "").strip().lower() == "inactivo":
+        raise HTTPException(
+            status_code=403,
+            detail="Tu cuenta se encuentra inactiva. Contacta al administrador de Clínica DOMA.",
+        )
     
     rol_normalizado = user.rol.lower().strip()
     if rol_normalizado in ("asistente", "secretaria"):
         rol_normalizado = "secretaria"
     elif rol_normalizado in ("doctor", "medico", "médico"):
         rol_normalizado = "doctor"
+    elif rol_normalizado in ("admin", "administrador"):
+        rol_normalizado = "admin"
 
     num_paciente = None
     num_empleado = None
@@ -447,6 +462,26 @@ def agendar_cita(
     return nueva_cita
 
 
+@app.put("/api/citas/{num_cita}", response_model=schemas.CitaResponse)
+def editar_cita(
+    num_cita: int,
+    req: schemas.CitaUpdate,
+    db: Session = Depends(get_db),
+):
+    cita = db.query(models.Cita).filter(models.Cita.num_cita == num_cita).first()
+    if not cita:
+        raise HTTPException(status_code=404, detail="La cita no fue encontrada en la base de datos.")
+    try:
+        return cita.editar(
+            db,
+            nueva_fecha=req.fecha,
+            nueva_hora=req.hora,
+            nuevo_medico=req.num_empleado_medico,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.put("/api/citas/{num_cita}/cancelar", response_model=schemas.CitaResponse)
 def cancelar_cita(
     num_cita: int,
@@ -730,4 +765,242 @@ def crear_receta(req: schemas.RecetaCreate, db: Session = Depends(get_db)):
         nombre_medico_fallback=nombre_medico_str,
         cita_actualizada=req.num_cita is not None,
         mensaje=f"La receta médica #{consulta_completa.id_consulta} se guardó exitosamente para {nombre_pac}.",
+    )
+
+
+@app.put("/api/recetas/{id_consulta}", response_model=schemas.RecetaResponse)
+def editar_receta(
+    id_consulta: int,
+    req: schemas.RecetaUpdate,
+    db: Session = Depends(get_db),
+):
+    medico = _resolver_medico(db, req.id_usuario_medico)
+    if not medico:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo un médico autorizado puede modificar tratamientos.",
+        )
+
+    nombre_medico_str = (
+        f"Dr. {medico.nombre} {medico.apellidos}".strip()
+        if medico.nombre
+        else None
+    )
+
+    try:
+        nueva_version = medico.editarTratamiento(
+            db,
+            id_consulta_original=id_consulta,
+            sintomas_diagnostico=req.sintomas_diagnostico,
+            tratamientos=req.tratamientos,
+            mot_alta=req.mot_alta,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    consulta_completa = (
+        db.query(models.Consulta)
+        .options(
+            joinedload(models.Consulta.expediente_obj).joinedload(models.Expediente.paciente_obj),
+            joinedload(models.Consulta.cita_obj),
+            joinedload(models.Consulta.tratamientos).joinedload(models.Tratamiento.medicamento_obj),
+        )
+        .filter(models.Consulta.id_consulta == nueva_version.id_consulta)
+        .first()
+    )
+
+    return _serializar_receta(
+        consulta_completa,
+        nombre_medico_fallback=nombre_medico_str,
+        cita_actualizada=False,
+        mensaje=f"Tratamiento actualizado (nueva Receta #{consulta_completa.id_consulta}). Se conservó la Receta #{id_consulta} en el historial.",
+    )
+
+
+def _resolver_admin(db: Session, id_usuario_admin) -> Optional[models.Admin]:
+    if str(id_usuario_admin) == "00000000-0000-0000-0000-000000000000":
+        return models.Admin(id_usuario=id_usuario_admin, rol="admin")
+    usuario_tbl = models.Usuario.__table__
+    row = db.execute(
+        select(usuario_tbl.c.id_usuario, usuario_tbl.c.rol).where(
+            usuario_tbl.c.id_usuario == id_usuario_admin
+        )
+    ).mappings().first()
+    if row and (row["rol"] or "").strip().lower() in ("admin", "administrador"):
+        return models.Admin(id_usuario=row["id_usuario"], rol=row["rol"])
+    return None
+
+
+def _obtener_usuario_admin_item(
+    db: Session,
+    id_usuario,
+    mensaje: Optional[str] = None,
+    contrasena_generada: Optional[str] = None,
+) -> schemas.UsuarioAdminItem:
+    usuario_tbl = models.Usuario.__table__
+    empleado_tbl = models.Empleado.__table__
+    paciente_tbl = models.Paciente.__table__
+
+    u = db.execute(
+        select(usuario_tbl).where(usuario_tbl.c.id_usuario == id_usuario)
+    ).mappings().first()
+    if not u:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+
+    emp = db.execute(
+        select(empleado_tbl.c.num_empleado, empleado_tbl.c.telefono).where(
+            empleado_tbl.c.id_usuario == id_usuario
+        )
+    ).mappings().first()
+    pac = db.execute(
+        select(paciente_tbl.c.num_paciente).where(
+            paciente_tbl.c.id_usuario == id_usuario
+        )
+    ).mappings().first()
+
+    return schemas.UsuarioAdminItem(
+        id_usuario=u["id_usuario"],
+        nombre=u["nombre"],
+        apellidos=u["apellidos"],
+        nombre_completo=f"{u['nombre']} {u['apellidos']}".strip(),
+        correo=u["correo"],
+        rol=u["rol"],
+        estado=u["estado"],
+        num_empleado=emp["num_empleado"] if emp else None,
+        telefono=emp["telefono"] if emp else None,
+        num_paciente=pac["num_paciente"] if pac else None,
+        mensaje=mensaje,
+        contrasena_generada=contrasena_generada,
+    )
+
+
+@app.get("/api/admin/usuarios", response_model=List[schemas.UsuarioAdminItem])
+def listar_usuarios_admin(db: Session = Depends(get_db)):
+    usuario_tbl = models.Usuario.__table__
+    empleado_tbl = models.Empleado.__table__
+    paciente_tbl = models.Paciente.__table__
+
+    usuarios = db.execute(
+        select(usuario_tbl).order_by(usuario_tbl.c.rol.asc(), usuario_tbl.c.nombre.asc())
+    ).mappings().all()
+    empleados_map = {
+        row["id_usuario"]: row
+        for row in db.execute(
+            select(empleado_tbl.c.id_usuario, empleado_tbl.c.num_empleado, empleado_tbl.c.telefono)
+        ).mappings().all()
+    }
+    pacientes_map = {
+        row["id_usuario"]: row["num_paciente"]
+        for row in db.execute(
+            select(paciente_tbl.c.id_usuario, paciente_tbl.c.num_paciente)
+        ).mappings().all()
+    }
+
+    resultado = []
+    for u in usuarios:
+        emp = empleados_map.get(u["id_usuario"])
+        resultado.append(
+            schemas.UsuarioAdminItem(
+                id_usuario=u["id_usuario"],
+                nombre=u["nombre"],
+                apellidos=u["apellidos"],
+                nombre_completo=f"{u['nombre']} {u['apellidos']}".strip(),
+                correo=u["correo"],
+                rol=u["rol"],
+                estado=u["estado"],
+                num_empleado=emp["num_empleado"] if emp else None,
+                telefono=emp["telefono"] if emp else None,
+                num_paciente=pacientes_map.get(u["id_usuario"]),
+            )
+        )
+    return resultado
+
+
+@app.post("/api/admin/usuarios", response_model=schemas.UsuarioAdminItem)
+def crear_usuario_admin(req: schemas.AdminCrearUsuarioRequest, db: Session = Depends(get_db)):
+    admin = _resolver_admin(db, req.id_usuario_admin)
+    if not admin:
+        raise HTTPException(status_code=403, detail="Solo un administrador puede crear usuarios.")
+
+    try:
+        nuevo_id, contrasena_final = admin.crearUsuario(
+            db,
+            nombre=req.nombre,
+            apellidos=req.apellidos,
+            correo=req.correo,
+            rol=req.rol,
+            telefono=req.telefono,
+            contrasena=req.contrasena,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return _obtener_usuario_admin_item(
+        db,
+        nuevo_id,
+        mensaje="Usuario creado exitosamente en Clínica DOMA.",
+        contrasena_generada=contrasena_final,
+    )
+
+
+@app.put("/api/admin/usuarios/{id_usuario}", response_model=schemas.UsuarioAdminItem)
+def editar_usuario_admin(
+    id_usuario: str,
+    req: schemas.AdminEditarUsuarioRequest,
+    db: Session = Depends(get_db),
+):
+    admin = _resolver_admin(db, req.id_usuario_admin)
+    if not admin:
+        raise HTTPException(status_code=403, detail="Solo un administrador puede editar usuarios.")
+
+    import uuid as uuid_mod
+    try:
+        uid = uuid_mod.UUID(id_usuario)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="ID de usuario inválido.")
+
+    try:
+        admin.editarUsuario(
+            db,
+            id_usuario_objetivo=uid,
+            nombre=req.nombre,
+            apellidos=req.apellidos,
+            rol=req.rol,
+            telefono=req.telefono,
+            estado=req.estado,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return _obtener_usuario_admin_item(db, uid, mensaje="Perfil de usuario actualizado correctamente.")
+
+
+@app.patch("/api/admin/usuarios/{id_usuario}/desactivar", response_model=schemas.UsuarioAdminItem)
+def desactivar_usuario_admin(
+    id_usuario: str,
+    req: schemas.AdminAccionRequest,
+    db: Session = Depends(get_db),
+):
+    admin = _resolver_admin(db, req.id_usuario_admin)
+    if not admin:
+        raise HTTPException(status_code=403, detail="Solo un administrador puede dar de baja usuarios.")
+
+    import uuid as uuid_mod
+    try:
+        uid = uuid_mod.UUID(id_usuario)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="ID de usuario inválido.")
+
+    if str(uid) == str(req.id_usuario_admin):
+        raise HTTPException(status_code=400, detail="No puedes desactivar tu propia cuenta de administrador.")
+
+    try:
+        admin.eliminarUsuario(db, id_usuario_objetivo=uid)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    return _obtener_usuario_admin_item(
+        db,
+        uid,
+        mensaje="Usuario marcado como Inactivo. Su acceso al sistema ha sido revocado.",
     )

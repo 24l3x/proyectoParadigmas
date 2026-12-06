@@ -7,28 +7,40 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: "#f8fafc",
+        /* Identidad de Marca — Clínica DOMA */
+        background: "#f8faf9",
         surface: "#ffffff",
-        "surface-dim": "#f1f5f9",
-        "surface-subtle": "#f8fafc",
-        outline: "#94a3b8",
-        "outline-light": "#e2e8f0",
-        primary: "#0f766e",
-        "primary-light": "#f0fdfa",
-        "primary-hover": "#0d645e",
-        secondary: "#0284c7",
-        "secondary-light": "#f0f9ff",
-        error: "#e11d48",
+        "surface-dim": "#eef3f0",
+        "surface-subtle": "#f6f9f7",
+        outline: "#8a99a8",
+        "outline-light": "#dce5e0",
+        /* Cuidado & Confianza */
+        primary: "#064e46",
+        "primary-light": "#edf5f2",
+        "primary-hover": "#043b35",
+        /* Calma & Bienestar */
+        sage: "#8eb19d",
+        "sage-light": "#f1f6f3",
+        "sage-dark": "#5f8570",
+        /* Cálido & Humano */
+        sand: "#d3a876",
+        "sand-light": "#fbf5ee",
+        "sand-dark": "#9c7242",
+        /* Profesionalismo */
+        secondary: "#4a586e",
+        "secondary-light": "#f1f4f8",
+        error: "#c81e3a",
         "error-light": "#fff1f2",
-        warning: "#f59e0b",
-        "warning-light": "#fffbeb",
-        "on-surface": "#0f172a",
-        "on-surface-variant": "#475569",
+        warning: "#d3a876",
+        "warning-light": "#fbf5ee",
+        "on-surface": "#1b2a38",
+        "on-surface-variant": "#4a586e",
         "on-surface-muted": "#64748b"
       },
       fontFamily: {
-        body: ["Inter", "sans-serif"],
-        headline: ["Plus Jakarta Sans", "sans-serif"]
+        body: ["Inter", "Open Sans", "sans-serif"],
+        headline: ["Marcellus", "Inter", "serif"],
+        display: ["Marcellus", "serif"]
       }
     }
   },

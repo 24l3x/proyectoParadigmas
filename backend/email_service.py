@@ -14,7 +14,7 @@ class ServicioCorreo:
         self.smtp_port = 587
         self.remitente = os.getenv("SMTP_EMAIL")
         self.password = os.getenv("SMTP_PASSWORD")
-        self.display_name = os.getenv("SMTP_DISPLAY_NAME", "CarePoint Clínica")
+        self.display_name = os.getenv("SMTP_DISPLAY_NAME", "Clínica DOMA")
 
     def enviar_confirmacion_cita(
         self,
@@ -30,14 +30,14 @@ class ServicioCorreo:
             return False
 
         mensaje = MIMEMultipart("alternative")
-        mensaje["Subject"] = "Confirmación de Cita - CarePoint"
+        mensaje["Subject"] = "Confirmación de Cita - Clínica DOMA"
         mensaje["From"] = formataddr((self.display_name, self.remitente))
         mensaje["To"] = destinatario
 
         cuerpo_html = f"""
         <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
-          <div style="background-color: #0f766e; color: #ffffff; padding: 18px 24px;">
-            <h2 style="margin: 0; font-size: 18px;">CarePoint • Confirmación de Cita</h2>
+          <div style="background-color: #064E46; color: #ffffff; padding: 18px 24px;">
+            <h2 style="margin: 0; font-size: 18px;">Clínica DOMA • Confirmación de Cita</h2>
           </div>
           <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
             <p style="margin-top: 0;">Hola <strong>{nombre_paciente}</strong>,</p>
@@ -91,14 +91,14 @@ class ServicioCorreo:
             return False
 
         mensaje = MIMEMultipart("alternative")
-        mensaje["Subject"] = "Cancelación de Cita - CarePoint"
+        mensaje["Subject"] = "Cancelación de Cita - Clínica DOMA"
         mensaje["From"] = formataddr((self.display_name, self.remitente))
         mensaje["To"] = destinatario
 
         cuerpo_html = f"""
         <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
           <div style="background-color: #e11d48; color: #ffffff; padding: 18px 24px;">
-            <h2 style="margin: 0; font-size: 18px;">CarePoint • Cancelación de Cita</h2>
+            <h2 style="margin: 0; font-size: 18px;">Clínica DOMA • Cancelación de Cita</h2>
           </div>
           <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
             <p style="margin-top: 0;">Hola <strong>{nombre_paciente}</strong>,</p>
@@ -122,7 +122,7 @@ class ServicioCorreo:
               </tr>
             </table>
             <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
-              Si deseas reprogramar tu consulta, puedes agendar una nueva cita desde el portal de CarePoint.
+              Si deseas reprogramar tu consulta, puedes agendar una nueva cita desde el portal de Clínica DOMA.
             </p>
           </div>
         </div>
@@ -154,14 +154,14 @@ class ServicioCorreo:
             return False
 
         mensaje = MIMEMultipart("alternative")
-        mensaje["Subject"] = "Bienvenido a CarePoint - Tus credenciales de acceso"
+        mensaje["Subject"] = "Bienvenido a Clínica DOMA - Tus credenciales de acceso"
         mensaje["From"] = formataddr((self.display_name, self.remitente))
         mensaje["To"] = destinatario
 
         cuerpo_html = f"""
         <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
-          <div style="background-color: #0f766e; color: #ffffff; padding: 18px 24px;">
-            <h2 style="margin: 0; font-size: 18px;">CarePoint • Bienvenido al Portal de Pacientes</h2>
+          <div style="background-color: #064E46; color: #ffffff; padding: 18px 24px;">
+            <h2 style="margin: 0; font-size: 18px;">Clínica DOMA • Bienvenido al Portal de Pacientes</h2>
           </div>
           <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
             <p style="margin-top: 0;">Hola <strong>{nombre_paciente}</strong>,</p>
@@ -181,7 +181,7 @@ class ServicioCorreo:
               </tr>
             </table>
             <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
-              Guarda estas credenciales en un lugar seguro para consultar y agendar tus citas en CarePoint.
+              Guarda estas credenciales en un lugar seguro para consultar y agendar tus citas en Clínica DOMA.
             </p>
           </div>
         </div>

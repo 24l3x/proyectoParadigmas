@@ -24,13 +24,25 @@ class Usuario(Base):
         'polymorphic_on': case(
             (func.lower(rol).in_(['secretaria', 'asistente']), 'secretaria'),
             (func.lower(rol).in_(['doctor', 'medico', 'médico']), 'doctor'),
-            else_=func.lower(rol)
+            (func.lower(rol).in_(['admin', 'administrador']), 'admin'),
+            (func.lower(rol) == 'paciente', 'paciente'),
+            (func.lower(rol).in_(['empleado', 'enfermera', 'enfermero', 'soporte']), 'empleado'),
+            else_='usuario'
         ),
         'polymorphic_identity': 'usuario'
     }
 
     def validarContrasena(self, password_input: str) -> bool: 
         return self.contrasena == password_input
+
+    @staticmethod
+    def validarEstructuraCorreo(correo: str) -> bool:
+        if not correo:
+            return False
+        correo_limpio = correo.strip()
+        if any(ch in correo_limpio for ch in ("'", '"', ";", "--", " ")):
+            return False
+        return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.com(\.[a-z]{2,})?", correo_limpio, re.IGNORECASE))
 
     @staticmethod
     def validarEstructuraContrasena(contrasena: str) -> bool:
@@ -307,6 +319,77 @@ class Medico(Empleado):
         db.refresh(nueva_consulta)
         return nueva_consulta
 
+    def editarTratamiento(
+        self,
+        db: Session,
+        id_consulta_original: int,
+        sintomas_diagnostico: str,
+        tratamientos: list,
+        mot_alta: str = None,
+    ):
+        diagnostico_limpio = (sintomas_diagnostico or "").strip()
+        mot_alta_limpio = (mot_alta or "").strip()
+
+        if not diagnostico_limpio:
+            raise ValueError("El diagnóstico y notas clínicas son obligatorios.")
+        if not tratamientos or len(tratamientos) == 0:
+            raise ValueError("Debes incluir al menos un medicamento en el tratamiento actualizado.")
+
+        consulta_original = db.query(Consulta).filter(
+            Consulta.id_consulta == id_consulta_original
+        ).first()
+        if not consulta_original:
+            raise ValueError(f"No se encontró la receta #{id_consulta_original} en la base de datos.")
+
+        marca_modificacion = f"[Modificación de Receta #{consulta_original.id_consulta} • {datetime.now().strftime('%d/%m/%Y %H:%M')}]"
+        mot_alta_versionado = (
+            f"{marca_modificacion} {mot_alta_limpio}".strip()
+            if mot_alta_limpio
+            else marca_modificacion
+        )
+
+        # Conserva intacta la receta original y guarda la nueva versión en el mismo expediente
+        nueva_version = Consulta(
+            num_cita=consulta_original.num_cita,
+            id_expediente=consulta_original.id_expediente,
+            sintomas_diagnostico=diagnostico_limpio,
+            mot_alta=mot_alta_versionado,
+        )
+        db.add(nueva_version)
+        db.flush()
+
+        for item in tratamientos:
+            nombre_med = (item.nombre_farmaco if hasattr(item, "nombre_farmaco") else item.get("nombre_farmaco", "")).strip()
+            dosis = (item.dosis if hasattr(item, "dosis") else item.get("dosis", "")).strip()
+            frecuencia = (item.frecuencia if hasattr(item, "frecuencia") else item.get("frecuencia", "")).strip()
+            duracion = (item.duracion if hasattr(item, "duracion") else item.get("duracion", "")).strip()
+
+            if not nombre_med:
+                raise ValueError("Todos los medicamentos deben incluir el nombre del fármaco.")
+            if not dosis or not frecuencia or not duracion:
+                raise ValueError(f"Completa dosis, frecuencia y duración para '{nombre_med}'.")
+
+            medicamento = db.query(Medicamento).filter(
+                func.lower(Medicamento.nombre_farmaco) == nombre_med.lower()
+            ).first()
+            if not medicamento:
+                medicamento = Medicamento(nombre_farmaco=nombre_med)
+                db.add(medicamento)
+                db.flush()
+
+            nuevo_tratamiento = Tratamiento(
+                id_consulta=nueva_version.id_consulta,
+                id_medicamento=medicamento.id_medicamento,
+                dosis=dosis,
+                frecuencia=frecuencia,
+                duracion=duracion,
+            )
+            db.add(nuevo_tratamiento)
+
+        db.commit()
+        db.refresh(nueva_version)
+        return nueva_version
+
 
 class Asistente(Empleado):
     __mapper_args__ = {
@@ -504,12 +587,189 @@ class Admin(Empleado):
         'polymorphic_identity': 'admin'
     }
 
-    
-    def crearUsuario(self):
-        pass
+    @staticmethod
+    def generarSiguienteNumEmpleado(db: Session, base_minima: int = 3) -> str:
+        registros = db.query(Empleado.num_empleado).filter(
+            Empleado.num_empleado.ilike("EMP-%")
+        ).all()
 
-    def eliminarUsuario(self):
-        pass
+        max_num = base_minima
+        for (num_emp,) in registros:
+            if not num_emp:
+                continue
+            coincidencia = re.fullmatch(r"EMP-(\d+)", num_emp.strip(), re.IGNORECASE)
+            if coincidencia:
+                valor = int(coincidencia.group(1))
+                if valor > max_num:
+                    max_num = valor
+
+        return f"EMP-{max_num + 1:03d}"
+
+    def crearUsuario(
+        self,
+        db: Session,
+        nombre: str,
+        apellidos: str,
+        correo: str,
+        rol: str,
+        telefono: str = None,
+        contrasena: str = None,
+    ):
+        nombre_limpio = (nombre or "").strip()
+        apellidos_limpios = (apellidos or "").strip()
+        correo_limpio = (correo or "").strip().lower()
+        rol_limpio = (rol or "").strip().lower()
+        telefono_limpio = (telefono or "").strip() or None
+
+        if not nombre_limpio or not apellidos_limpios or not correo_limpio or not rol_limpio:
+            raise ValueError("Nombre, apellidos, correo y rol son obligatorios.")
+
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", correo_limpio):
+            raise ValueError("Ingresa un correo electrónico válido.")
+
+        roles_permitidos = {"doctor", "medico", "médico", "secretaria", "asistente", "admin", "administrador", "enfermera", "soporte", "paciente"}
+        if rol_limpio not in roles_permitidos:
+            raise ValueError("Rol inválido. Selecciona un rol autorizado del sistema.")
+
+        existente = db.query(Usuario).filter(
+            func.lower(Usuario.correo) == correo_limpio
+        ).first()
+        if existente:
+            raise ValueError("Ya existe un usuario registrado con ese correo electrónico.")
+
+        if contrasena and contrasena.strip():
+            contrasena_final = contrasena.strip()
+            if not Usuario.validarEstructuraContrasena(contrasena_final):
+                raise ValueError(
+                    "La contraseña debe tener mínimo 8 caracteres, 1 mayúscula, 1 minúscula, 1 número y 1 carácter especial (!@#$%^&*)."
+                )
+        else:
+            contrasena_final = Asistente.generarContrasenaSegura(10)
+
+        nuevo_id = uuid.uuid4()
+        if rol_limpio == "paciente":
+            num_pac = Asistente.generarSiguienteNumPaciente(db, base_minima=5)
+            nuevo = Paciente(
+                id_usuario=nuevo_id,
+                nombre=nombre_limpio,
+                apellidos=apellidos_limpios,
+                correo=correo_limpio,
+                contrasena=contrasena_final,
+                rol="paciente",
+                estado="Activo",
+                num_paciente=num_pac,
+                estado_clinico="Estable",
+            )
+            db.add(nuevo)
+        else:
+            num_emp = self.generarSiguienteNumEmpleado(db, base_minima=3)
+            if rol_limpio in ("doctor", "medico", "médico"):
+                rol_db = "doctor"
+            elif rol_limpio in ("secretaria", "asistente"):
+                rol_db = "secretaria"
+            elif rol_limpio in ("admin", "administrador"):
+                rol_db = "admin"
+            else:
+                rol_db = rol_limpio
+
+            db.execute(
+                Usuario.__table__.insert().values(
+                    id_usuario=nuevo_id,
+                    nombre=nombre_limpio,
+                    apellidos=apellidos_limpios,
+                    contrasena=contrasena_final,
+                    rol=rol_db,
+                    estado="Activo",
+                    correo=correo_limpio,
+                )
+            )
+            db.execute(
+                Empleado.__table__.insert().values(
+                    id_usuario=nuevo_id,
+                    num_empleado=num_emp,
+                    telefono=telefono_limpio,
+                )
+            )
+            nuevo = nuevo_id
+
+        db.commit()
+        return nuevo_id, contrasena_final
+
+    def editarUsuario(
+        self,
+        db: Session,
+        id_usuario_objetivo,
+        nombre: str = None,
+        apellidos: str = None,
+        rol: str = None,
+        telefono: str = None,
+        estado: str = None,
+    ):
+        usuario_tbl = Usuario.__table__
+        empleado_tbl = Empleado.__table__
+
+        existente = db.execute(
+            usuario_tbl.select().where(usuario_tbl.c.id_usuario == id_usuario_objetivo)
+        ).mappings().first()
+        if not existente:
+            raise ValueError("Usuario no encontrado en la base de datos.")
+
+        valores_usuario = {}
+        if nombre is not None and nombre.strip():
+            valores_usuario["nombre"] = nombre.strip()
+        if apellidos is not None and apellidos.strip():
+            valores_usuario["apellidos"] = apellidos.strip()
+        if rol is not None and rol.strip():
+            rol_norm = rol.strip().lower()
+            if rol_norm in ("doctor", "medico", "médico"):
+                valores_usuario["rol"] = "doctor"
+            elif rol_norm in ("secretaria", "asistente"):
+                valores_usuario["rol"] = "secretaria"
+            elif rol_norm in ("admin", "administrador"):
+                valores_usuario["rol"] = "admin"
+            else:
+                valores_usuario["rol"] = rol_norm
+        if estado is not None and estado.strip():
+            valores_usuario["estado"] = estado.strip()
+
+        if valores_usuario:
+            db.execute(
+                usuario_tbl.update()
+                .where(usuario_tbl.c.id_usuario == id_usuario_objetivo)
+                .values(**valores_usuario)
+            )
+
+        if telefono is not None:
+            emp_existente = db.execute(
+                empleado_tbl.select().where(empleado_tbl.c.id_usuario == id_usuario_objetivo)
+            ).mappings().first()
+            if emp_existente:
+                db.execute(
+                    empleado_tbl.update()
+                    .where(empleado_tbl.c.id_usuario == id_usuario_objetivo)
+                    .values(telefono=telefono.strip() or None)
+                )
+
+        db.commit()
+        return True
+
+    def eliminarUsuario(self, db: Session, id_usuario_objetivo):
+        usuario_tbl = Usuario.__table__
+        existente = db.execute(
+            usuario_tbl.select().where(usuario_tbl.c.id_usuario == id_usuario_objetivo)
+        ).mappings().first()
+        if not existente:
+            raise ValueError("Usuario no encontrado en la base de datos.")
+        if (existente["estado"] or "").strip().lower() == "inactivo":
+            raise ValueError("El usuario ya se encuentra inactivo.")
+
+        db.execute(
+            usuario_tbl.update()
+            .where(usuario_tbl.c.id_usuario == id_usuario_objetivo)
+            .values(estado="Inactivo")
+        )
+        db.commit()
+        return True
 
 
 class Cita(Base):
@@ -550,6 +810,9 @@ class Cita(Base):
             return False
         return self.horasRestantes() >= 48.0
 
+    def puedeEditarse(self) -> bool:
+        return self.puedeCancelarse()
+
     @property
     def horas_restantes(self) -> float:
         return round(self.horasRestantes(), 2)
@@ -557,6 +820,10 @@ class Cita(Base):
     @property
     def cancelable(self) -> bool:
         return self.puedeCancelarse()
+
+    @property
+    def editable(self) -> bool:
+        return self.puedeEditarse()
 
     @property
     def nombre_paciente(self) -> str:
@@ -575,11 +842,79 @@ class Cita(Base):
         }
         return mapa_medicos.get(self.num_empleado_medico, f"Médico ({self.num_empleado_medico})")
 
+    @staticmethod
+    def verificarDisponibilidad(
+        db: Session,
+        fecha,
+        hora,
+        num_empleado_medico: str,
+        num_paciente: str,
+        excluir_num_cita: int = None,
+    ):
+        base_med = db.query(Cita).filter(
+            Cita.fecha == fecha,
+            Cita.hora == hora,
+            Cita.num_empleado_medico == num_empleado_medico,
+            func.lower(Cita.estado) != "cancelada",
+        )
+        if excluir_num_cita is not None:
+            base_med = base_med.filter(Cita.num_cita != excluir_num_cita)
+        if base_med.first():
+            raise ValueError(
+                "Ya existe una cita agendada con ese médico en la misma fecha y horario. Selecciona otro horario disponible."
+            )
+
+        base_pac = db.query(Cita).filter(
+            Cita.fecha == fecha,
+            Cita.hora == hora,
+            Cita.num_paciente == num_paciente,
+            func.lower(Cita.estado) != "cancelada",
+        )
+        if excluir_num_cita is not None:
+            base_pac = base_pac.filter(Cita.num_cita != excluir_num_cita)
+        if base_pac.first():
+            raise ValueError(
+                "El paciente ya tiene una cita registrada en esa misma fecha y horario."
+            )
+
     def agendar(self, db: Session):
         if not self.puedeAgendarse():
             raise ValueError("Solo se pueden agendar citas con al menos 2 horas de anticipación.")
+        self.verificarDisponibilidad(
+            db,
+            fecha=self.fecha,
+            hora=self.hora,
+            num_empleado_medico=self.num_empleado_medico,
+            num_paciente=self.num_paciente,
+        )
         self.estado = "Pendiente"
         db.add(self)
+        db.commit()
+        db.refresh(self)
+        return self
+
+    def editar(self, db: Session, nueva_fecha, nueva_hora, nuevo_medico: str):
+        if not self.puedeEditarse():
+            raise ValueError(
+                "Solo se pueden editar citas pendientes con 48 horas o más de anticipación."
+            )
+        nuevo_dt = datetime.combine(nueva_fecha, nueva_hora)
+        if (nuevo_dt - datetime.now()).total_seconds() / 3600.0 < 2.0:
+            raise ValueError(
+                "El nuevo horario debe programarse con al menos 2 horas de anticipación."
+            )
+        medico_final = (nuevo_medico or self.num_empleado_medico or "").strip()
+        self.verificarDisponibilidad(
+            db,
+            fecha=nueva_fecha,
+            hora=nueva_hora,
+            num_empleado_medico=medico_final,
+            num_paciente=self.num_paciente,
+            excluir_num_cita=self.num_cita,
+        )
+        self.fecha = nueva_fecha
+        self.hora = nueva_hora
+        self.num_empleado_medico = medico_final
         db.commit()
         db.refresh(self)
         return self

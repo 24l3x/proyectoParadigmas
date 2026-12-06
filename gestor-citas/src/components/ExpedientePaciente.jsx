@@ -205,17 +205,6 @@ const ExpedientePaciente = ({
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={() => cargarHistorial()}
-              disabled={cargando}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors disabled:opacity-60"
-            >
-              <span className={`material-symbols-outlined text-[15px] ${cargando ? 'animate-spin' : ''}`}>
-                refresh
-              </span>
-              <span>Actualizar</span>
-            </button>
             {onCerrar && (
               <button
                 type="button"

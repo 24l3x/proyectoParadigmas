@@ -23,6 +23,12 @@ class CitaCreate(CitaBase):
     creada_por_usuario: UUID
 
 
+class CitaUpdate(BaseModel):
+    fecha: date
+    hora: time
+    num_empleado_medico: str
+
+
 class CancelarCitaRequest(BaseModel):
     mot_cancelacion: Optional[str] = "Cancelada por el usuario"
 
@@ -37,6 +43,7 @@ class CitaResponse(CitaBase):
     mot_cancelacion: Optional[str] = None
     horas_restantes: Optional[float] = None
     cancelable: Optional[bool] = None
+    editable: Optional[bool] = None
     nombre_paciente: Optional[str] = None
     nombre_medico: Optional[str] = None
 
@@ -168,6 +175,13 @@ class RecetaCreate(BaseModel):
     tratamientos: List[TratamientoInput]
 
 
+class RecetaUpdate(BaseModel):
+    id_usuario_medico: UUID
+    sintomas_diagnostico: str
+    mot_alta: Optional[str] = None
+    tratamientos: List[TratamientoInput]
+
+
 class RecetaResponse(BaseModel):
     id_consulta: int
     id_expediente: int
@@ -182,3 +196,41 @@ class RecetaResponse(BaseModel):
     cita_actualizada: bool = False
     tratamientos: List[TratamientoResponse]
     mensaje: Optional[str] = None
+
+
+class UsuarioAdminItem(BaseModel):
+    id_usuario: UUID
+    nombre: str
+    apellidos: str
+    nombre_completo: str
+    correo: Optional[str] = None
+    rol: str
+    estado: str
+    num_empleado: Optional[str] = None
+    num_paciente: Optional[str] = None
+    telefono: Optional[str] = None
+    mensaje: Optional[str] = None
+    contrasena_generada: Optional[str] = None
+
+
+class AdminCrearUsuarioRequest(BaseModel):
+    id_usuario_admin: UUID
+    nombre: str
+    apellidos: str
+    correo: str
+    rol: str
+    telefono: Optional[str] = None
+    contrasena: Optional[str] = None
+
+
+class AdminEditarUsuarioRequest(BaseModel):
+    id_usuario_admin: UUID
+    nombre: Optional[str] = None
+    apellidos: Optional[str] = None
+    rol: Optional[str] = None
+    telefono: Optional[str] = None
+    estado: Optional[str] = None
+
+
+class AdminAccionRequest(BaseModel):
+    id_usuario_admin: UUID

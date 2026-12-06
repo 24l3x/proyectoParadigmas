@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import './Login.css';
+import LogoDoma from '../components/LogoDoma';
 
 const tieneLongitud = (contrasena) => contrasena.length >= 8;
 const tieneNumero = (contrasena) => /\d/.test(contrasena);
@@ -7,7 +8,7 @@ const tieneMayuscula = (contrasena) => /[A-Z]/.test(contrasena);
 const tieneMinuscula = (contrasena) => /[a-z]/.test(contrasena);
 const tieneEspecial = (contrasena) => /[!@#$%^&*]/.test(contrasena);
 const tienearroba = (usuario) => /@/.test(usuario);
-const tienecom = (usuario) => /.com/.test(usuario);
+const tienecom = (usuario) => /\.com/i.test(usuario);
 
 const reglasUsuario = [tienearroba, tienecom];
 const reglasSeguridad = [tieneLongitud, tieneNumero, tieneMayuscula, tieneMinuscula, tieneEspecial];
@@ -80,8 +81,8 @@ const Login = ({ onLoginSuccess, avisoSesion = '' }) => {
       <div className="login-form-section">
         <div className="login-box">
           <div className="login-header">
-            <h1>Gestión Hospitalaria</h1>
-            <p>Ingresa tus credenciales para acceder al sistema</p>
+            <LogoDoma tamano="lg" centrado={true} />
+            <p>Ingresa tus credenciales para acceder al portal clínico</p>
           </div>
           
           <form onSubmit={manejarIngreso}>
@@ -140,11 +141,23 @@ const Login = ({ onLoginSuccess, avisoSesion = '' }) => {
             </button>
           </form>
           <div className="login-footer">
-            <p>Sistema Hospitalario</p>
+            <p>Clínica DOMA · Cuidado, Calma y Profesionalismo</p>
           </div>
         </div>
       </div>
-      <div className="login-image-section"></div>
+      <div className="login-image-section">
+        <div className="login-brand-panel">
+          <h2>Clínica DOMA</h2>
+          <p>
+            Plataforma integral de gestión médica, expedientes clínicos, consultas y seguimiento de tratamientos.
+          </p>
+          <div className="login-brand-pills">
+            <span className="login-brand-pill">Cuidado &amp; Confianza</span>
+            <span className="login-brand-pill">Calma &amp; Bienestar</span>
+            <span className="login-brand-pill">Cálido &amp; Humano</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

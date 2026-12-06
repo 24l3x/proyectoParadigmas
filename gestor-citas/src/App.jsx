@@ -3,6 +3,7 @@ import Login from './pages/Login';
 import DashboardSecretaria from './pages/DashboardSecretaria';
 import PortalPaciente from './pages/PortalPaciente';
 import DashboardDoctor from './pages/DashboardDoctor';
+import DashboardAdmin from './pages/DashboardAdmin';
 
 const SESSION_KEY = 'carepoint_sesion';
 const TIEMPO_INACTIVIDAD_MS = 15 * 60 * 1000; // 15 minutos sin uso
@@ -160,6 +161,10 @@ function App() {
 
       {usuarioActual && vistaActual === 'doctor' && (
         <DashboardDoctor usuario={usuarioActual} onLogout={handleLogout} />
+      )}
+
+      {usuarioActual && vistaActual === 'admin' && (
+        <DashboardAdmin usuario={usuarioActual} onLogout={handleLogout} />
       )}
       
       {/* Vista de "Mis Citas" del Paciente (El Dashboard principal) */}

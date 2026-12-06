@@ -2,6 +2,7 @@ const HeaderHospital = ({
   usuario,
   onAbrirMenu,
   mostrarBuscador = true,
+  tituloHeader = 'Clínica DOMA · Panel de Recepción',
   busqueda,
   onBusquedaChange,
   placeholderBusqueda = 'Buscar paciente...'
@@ -32,8 +33,8 @@ const HeaderHospital = ({
           </div>
         ) : (
           <div className="flex items-center gap-2 min-w-0">
-            <span className="font-headline font-semibold text-sm text-on-surface truncate">
-              Panel de Recepción
+            <span className="font-headline font-normal tracking-wide text-sm text-primary truncate">
+              {tituloHeader}
             </span>
           </div>
         )}
@@ -43,7 +44,7 @@ const HeaderHospital = ({
           <span className="block font-headline font-semibold text-xs text-on-surface capitalize">{usuario?.nombre || 'Sarah Jenkins'}</span>
           <span className="block text-[11px] text-on-surface-muted capitalize">{usuario?.rol || 'Recepción'}</span>
         </div>
-        <div className="w-8 h-8 rounded-full bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-xs uppercase shrink-0">
+        <div className="w-8 h-8 rounded-full bg-primary-light text-primary border border-sage/50 flex items-center justify-center font-bold text-xs uppercase shrink-0">
           {usuario?.nombre ? usuario.nombre.charAt(0) : 'SJ'}
         </div>
       </div>

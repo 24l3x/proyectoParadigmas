@@ -1,3 +1,5 @@
+import LogoDoma from './LogoDoma';
+
 const SidebarHospital = ({
   pestañaActiva,
   setPestañaActiva,
@@ -7,6 +9,7 @@ const SidebarHospital = ({
   mostrarBuscadorPacientes = false,
   mostrarRegistroPaciente = false,
   mostrarRecetas = false,
+  mostrarAdminUsuarios = false,
   etiquetaCitas = 'Citas del Día',
 }) => {
   const seleccionarPestaña = (pestaña) => {
@@ -30,11 +33,8 @@ const SidebarHospital = ({
         }`}
       >
         <div>
-          <div className="h-16 px-5 lg:px-6 flex items-center justify-between border-b border-outline-light/70">
-            <div className="flex items-center gap-2.5">
-              <span className="material-symbols-outlined text-primary text-2xl">local_hospital</span>
-              <span className="font-headline font-bold text-base tracking-tight text-on-surface">CarePoint</span>
-            </div>
+          <div className="h-16 px-4 lg:px-5 flex items-center justify-between border-b border-outline-light/80">
+            <LogoDoma tamano="sm" mostrarSubtitulo={true} />
             {onCerrarMenu && (
               <button
                 type="button"
@@ -48,71 +48,88 @@ const SidebarHospital = ({
           </div>
           <div className="p-3">
             <nav className="flex flex-col gap-1">
-              <button
-                type="button"
-                onClick={() => seleccionarPestaña('citas')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
-                  pestañaActiva === 'citas'
-                    ? 'bg-teal-50/80 text-primary font-semibold'
-                    : 'text-on-surface-variant hover:text-on-surface hover:bg-slate-50 font-medium'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[20px]">today</span>
-                <span className="text-[13px]">{etiquetaCitas}</span>
-              </button>
-              {mostrarBuscadorPacientes && (
+              {mostrarAdminUsuarios ? (
                 <button
                   type="button"
-                  onClick={() => seleccionarPestaña('buscar-pacientes')}
+                  onClick={() => seleccionarPestaña('usuarios')}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
-                    pestañaActiva === 'buscar-pacientes'
-                      ? 'bg-teal-50/80 text-primary font-semibold'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-slate-50 font-medium'
+                    pestañaActiva === 'usuarios'
+                      ? 'bg-primary-light text-primary font-semibold'
+                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle font-medium'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[20px]">person_search</span>
-                  <span className="text-[13px]">Buscar Pacientes</span>
+                  <span className="material-symbols-outlined text-[20px]">manage_accounts</span>
+                  <span className="text-[13px]">Gestión de Usuarios</span>
                 </button>
-              )}
-              {mostrarRecetas && (
-                <button
-                  type="button"
-                  onClick={() => seleccionarPestaña('recetas')}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
-                    pestañaActiva === 'recetas'
-                      ? 'bg-teal-50/80 text-primary font-semibold'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-slate-50 font-medium'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[20px]">prescriptions</span>
-                  <span className="text-[13px]">Historial de Recetas</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => seleccionarPestaña('calendario')}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
-                  pestañaActiva === 'calendario'
-                    ? 'bg-teal-50/80 text-primary font-semibold'
-                    : 'text-on-surface-variant hover:text-on-surface hover:bg-slate-50 font-medium'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[20px]">calendar_month</span>
-                <span className="text-[13px]">Calendario Semanal</span>
-              </button>
-              {mostrarRegistroPaciente && (
-                <button
-                  type="button"
-                  onClick={() => seleccionarPestaña('registrar-paciente')}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
-                    pestañaActiva === 'registrar-paciente'
-                      ? 'bg-teal-50/80 text-primary font-semibold'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-slate-50 font-medium'
-                  }`}
-                >
-                  <span className="material-symbols-outlined text-[20px]">person_add</span>
-                  <span className="text-[13px]">Registrar Paciente</span>
-                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => seleccionarPestaña('citas')}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                      pestañaActiva === 'citas'
+                        ? 'bg-primary-light text-primary font-semibold'
+                        : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle font-medium'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[20px]">today</span>
+                    <span className="text-[13px]">{etiquetaCitas}</span>
+                  </button>
+                  {mostrarBuscadorPacientes && (
+                    <button
+                      type="button"
+                      onClick={() => seleccionarPestaña('buscar-pacientes')}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                        pestañaActiva === 'buscar-pacientes'
+                          ? 'bg-primary-light text-primary font-semibold'
+                          : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle font-medium'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[20px]">person_search</span>
+                      <span className="text-[13px]">Buscar Pacientes</span>
+                    </button>
+                  )}
+                  {mostrarRecetas && (
+                    <button
+                      type="button"
+                      onClick={() => seleccionarPestaña('recetas')}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                        pestañaActiva === 'recetas'
+                          ? 'bg-primary-light text-primary font-semibold'
+                          : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle font-medium'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[20px]">prescriptions</span>
+                      <span className="text-[13px]">Historial de Recetas</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => seleccionarPestaña('calendario')}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                      pestañaActiva === 'calendario'
+                        ? 'bg-primary-light text-primary font-semibold'
+                        : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle font-medium'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[20px]">calendar_month</span>
+                    <span className="text-[13px]">Calendario Semanal</span>
+                  </button>
+                  {mostrarRegistroPaciente && (
+                    <button
+                      type="button"
+                      onClick={() => seleccionarPestaña('registrar-paciente')}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                        pestañaActiva === 'registrar-paciente'
+                          ? 'bg-primary-light text-primary font-semibold'
+                          : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle font-medium'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[20px]">person_add</span>
+                      <span className="text-[13px]">Registrar Paciente</span>
+                    </button>
+                  )}
+                </>
               )}
             </nav>
           </div>

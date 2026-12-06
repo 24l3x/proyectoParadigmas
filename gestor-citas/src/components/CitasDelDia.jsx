@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import EditarCitaModal from './EditarCitaModal';
 
 const formatearHora12 = (hora24) => {
   if (!hora24) return '';
@@ -61,7 +62,7 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
   const [ahora, setAhora] = useState(() => new Date());
   const [citas, setCitas] = useState([]);
   const [citaSeleccionada, setCitaSeleccionada] = useState(null);
-  const [cargando, setCargando] = useState(false);
+  const [citaEditando, setCitaEditando] = useState(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -70,8 +71,7 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
     return () => clearInterval(timer);
   }, []);
 
-  const cargarCitasBackend = useCallback(async (silencioso = false) => {
-    if (!silencioso) setCargando(true);
+  const cargarCitasBackend = useCallback(async () => {
     try {
       const res = await fetch('/api/citas');
       if (res.ok) {
@@ -88,17 +88,20 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
       }
     } catch (error) {
       console.error('Error al cargar citas del backend:', error);
-    } finally {
-      if (!silencioso) setCargando(false);
     }
   }, []);
 
   useEffect(() => {
-    cargarCitasBackend(false);
+    const inicial = setTimeout(() => {
+      cargarCitasBackend();
+    }, 0);
     const intervalo = setInterval(() => {
-      cargarCitasBackend(true);
+      cargarCitasBackend();
     }, 5000);
-    return () => clearInterval(intervalo);
+    return () => {
+      clearTimeout(inicial);
+      clearInterval(intervalo);
+    };
   }, [cargarCitasBackend]);
 
   const manejarCheckIn = async (cita) => {
@@ -128,7 +131,11 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
       return alert('Esta cita no puede ser cancelada. Se requiere un mínimo de 48 horas de anticipación.');
     }
 
-    if (!confirm(`¿Confirmas la cancelación de la cita #${cita.num_cita} del paciente ${cita.num_paciente}?`)) {
+    const motivoIngresado = window.prompt(
+      `Ingresa el motivo de cancelación para la cita #${cita.num_cita} del paciente ${cita.num_paciente}:`,
+      'Cancelada por secretaría'
+    );
+    if (motivoIngresado === null) {
       return;
     }
 
@@ -136,7 +143,9 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
       const res = await fetch(`/api/citas/${cita.num_cita}/cancelar`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mot_cancelacion: 'Cancelada por secretaría' })
+        body: JSON.stringify({
+          mot_cancelacion: motivoIngresado.trim() || 'Cancelada por secretaría'
+        })
       });
       if (res.ok) {
         alert(`Cita #${cita.num_cita} cancelada correctamente.`);
@@ -182,13 +191,13 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Banner de fecha y hora actual simplificado */}
-      <div className="bg-teal-900 text-white px-5 py-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Banner de fecha y hora actual — Clínica DOMA */}
+      <div className="bg-primary text-white px-5 py-3.5 rounded-xl shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="material-symbols-outlined text-teal-300 text-2xl">schedule</span>
+          <span className="material-symbols-outlined text-sage text-2xl">schedule</span>
           <div>
             <p className="text-xs font-bold capitalize tracking-wide">{fechaHoyTexto}</p>
-            <p className="text-[11px] text-teal-200">
+            <p className="text-[11px] text-sage-light/90">
               Hora actual del sistema: <strong className="font-mono text-white">{horaHoyTexto}</strong>
             </p>
           </div>
@@ -197,18 +206,10 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="font-headline text-xl sm:text-2xl font-bold text-on-surface tracking-tight">Citas Registradas (Base de Datos)</h1>
-          <p className="text-xs text-on-surface-muted mt-0.5">Sincronizado en tiempo real con el Backend</p>
+          <h1 className="font-headline text-xl sm:text-2xl font-bold text-on-surface tracking-tight">Citas del Día</h1>
+          <p className="text-xs text-on-surface-muted mt-0.5">Actualización automática en tiempo real</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <button
-            onClick={() => cargarCitasBackend(false)}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
-            type="button"
-          >
-            <span className="material-symbols-outlined text-[16px]">refresh</span>
-            <span>{cargando ? 'Sincronizando...' : 'Actualizar BD'}</span>
-          </button>
           {onRegistrarPaciente && (
             <button
               onClick={onRegistrarPaciente}
@@ -454,6 +455,18 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
                     {obtenerEtiquetaBotonCheckIn(citaSeleccionada.estado)}
                   </button>
                   <button
+                    onClick={() => setCitaEditando(citaSeleccionada)}
+                    disabled={!selCancelable}
+                    className={`px-3 py-2.5 sm:py-2 border rounded-lg text-xs font-semibold transition-colors ${
+                      selCancelable
+                        ? 'border-sand text-sand-dark bg-sand-light hover:bg-sand/20'
+                        : 'border-slate-200 text-slate-400 bg-slate-100 cursor-not-allowed'
+                    }`}
+                    type="button"
+                  >
+                    Editar
+                  </button>
+                  <button
                     onClick={() => manejarCancelarCita(citaSeleccionada)}
                     disabled={!selCancelable}
                     className={`px-3 py-2.5 sm:py-2 border rounded-lg text-xs font-semibold transition-colors ${
@@ -463,7 +476,7 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
                     }`}
                     type="button"
                   >
-                    Cancelar Cita
+                    Cancelar
                   </button>
                 </div>
 
@@ -491,6 +504,17 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
           )}
         </div>
       </div>
+
+      {citaEditando && (
+        <EditarCitaModal
+          cita={citaEditando}
+          onCerrar={() => setCitaEditando(null)}
+          onGuardado={() => {
+            alert(`Cita #${citaEditando.num_cita} actualizada correctamente.`);
+            cargarCitasBackend(true);
+          }}
+        />
+      )}
     </div>
   );
 };
