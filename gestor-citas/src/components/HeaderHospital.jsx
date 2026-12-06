@@ -1,6 +1,4 @@
-import React from 'react';
-
-const HeaderHospital = ({ usuario, onAbrirMenu }) => {
+const HeaderHospital = ({ usuario, onAbrirMenu, mostrarBuscador = true }) => {
   return (
     <header className="fixed top-0 left-0 lg:left-56 right-0 h-16 bg-white border-b border-outline-light z-30 px-4 lg:px-8 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5 flex-1 min-w-0">
@@ -14,14 +12,22 @@ const HeaderHospital = ({ usuario, onAbrirMenu }) => {
             <span className="material-symbols-outlined text-[22px]">menu</span>
           </button>
         )}
-        <div className="relative flex-1 max-w-xs lg:w-80 lg:max-w-none lg:flex-none">
-          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">search</span>
-          <input 
-            className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-outline-light rounded-lg text-xs text-on-surface placeholder:text-outline focus:bg-white focus:outline-none focus:border-primary transition-all" 
-            placeholder="Buscar paciente..." 
-            type="text" 
-          />
-        </div>
+        {mostrarBuscador ? (
+          <div className="relative flex-1 max-w-xs lg:w-80 lg:max-w-none lg:flex-none">
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">search</span>
+            <input 
+              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-outline-light rounded-lg text-xs text-on-surface placeholder:text-outline focus:bg-white focus:outline-none focus:border-primary transition-all" 
+              placeholder="Buscar paciente..." 
+              type="text" 
+            />
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-headline font-semibold text-sm text-on-surface truncate">
+              Panel de Recepción
+            </span>
+          </div>
+        )}
       </div>
       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
         <div className="hidden sm:block text-right">

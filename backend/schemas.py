@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 from datetime import date, time
-from typing import Optional
+from typing import List, Optional
 from uuid import UUID
 
 class LoginRequest(BaseModel):
@@ -69,3 +69,51 @@ class CambiarContrasenaRequest(BaseModel):
     id_usuario: UUID
     contrasena_actual: str
     nueva_contrasena: str
+
+
+class PacienteResumenResponse(BaseModel):
+    id_usuario: UUID
+    num_paciente: str
+    nombre: str
+    apellidos: str
+    nombre_completo: str
+    correo: Optional[str] = None
+    estado: str
+    estado_clinico: Optional[str] = None
+    activo: bool
+    id_expediente: Optional[int] = None
+    fecha_creacion_expediente: Optional[date] = None
+    mensaje: Optional[str] = None
+
+    class Config:
+        orm_mode = True
+        from_attributes = True
+
+
+class CitaHistorialResponse(BaseModel):
+    num_cita: int
+    fecha: date
+    hora: time
+    estado: str
+    num_empleado_medico: Optional[str] = None
+    nombre_medico: Optional[str] = None
+    motivo: str
+    mot_cancelacion: Optional[str] = None
+    horas_restantes: Optional[float] = None
+    cancelable: Optional[bool] = None
+
+    class Config:
+        orm_mode = True
+        from_attributes = True
+
+
+class PacienteHistorialResponse(BaseModel):
+    paciente: PacienteResumenResponse
+    citas_proximas: List[CitaHistorialResponse]
+    citas_pasadas: List[CitaHistorialResponse]
+    total_citas: int
+
+
+class AltaPacienteRequest(BaseModel):
+    motivo: Optional[str] = None
+    id_usuario_asistente: Optional[UUID] = None

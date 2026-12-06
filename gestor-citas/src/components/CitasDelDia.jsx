@@ -26,7 +26,7 @@ const obtenerIniciales = (nombre) => {
   return (partes[0][0] + partes[1][0]).toUpperCase();
 };
 
-const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente }) => {
+const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpediente }) => {
   const [ahora, setAhora] = useState(() => new Date());
   const [citas, setCitas] = useState([]);
   const [citaSeleccionada, setCitaSeleccionada] = useState(null);
@@ -426,27 +426,45 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente }) => {
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-2 pt-2">
-                <button
-                  onClick={() => manejarCheckIn(citaSeleccionada)}
-                  disabled={(citaSeleccionada.estado || '').toLowerCase() !== 'pendiente'}
-                  className="flex-1 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed"
-                  type="button"
-                >
-                  {(citaSeleccionada.estado || '').toLowerCase() === 'en sala' ? 'Paciente en Sala' : 'Check-In (Llegada)'}
-                </button>
-                <button
-                  onClick={() => manejarCancelarCita(citaSeleccionada)}
-                  disabled={!selCancelable}
-                  className={`px-3 py-2.5 sm:py-2 border rounded-lg text-xs font-semibold transition-colors ${
-                    selCancelable
-                      ? 'border-red-200 text-red-600 bg-red-50 hover:bg-red-100'
-                      : 'border-slate-200 text-slate-400 bg-slate-100 cursor-not-allowed'
-                  }`}
-                  type="button"
-                >
-                  Cancelar Cita
-                </button>
+              <div className="flex flex-col gap-2 pt-2">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    onClick={() => manejarCheckIn(citaSeleccionada)}
+                    disabled={(citaSeleccionada.estado || '').toLowerCase() !== 'pendiente'}
+                    className="flex-1 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed"
+                    type="button"
+                  >
+                    {(citaSeleccionada.estado || '').toLowerCase() === 'en sala' ? 'Paciente en Sala' : 'Check-In (Llegada)'}
+                  </button>
+                  <button
+                    onClick={() => manejarCancelarCita(citaSeleccionada)}
+                    disabled={!selCancelable}
+                    className={`px-3 py-2.5 sm:py-2 border rounded-lg text-xs font-semibold transition-colors ${
+                      selCancelable
+                        ? 'border-red-200 text-red-600 bg-red-50 hover:bg-red-100'
+                        : 'border-slate-200 text-slate-400 bg-slate-100 cursor-not-allowed'
+                    }`}
+                    type="button"
+                  >
+                    Cancelar Cita
+                  </button>
+                </div>
+
+                {onVerExpediente && citaSeleccionada.num_paciente && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onVerExpediente({
+                        num_paciente: citaSeleccionada.num_paciente,
+                        nombre_completo: citaSeleccionada.nombre_paciente || citaSeleccionada.num_paciente,
+                      })
+                    }
+                    className="w-full py-2 px-3 bg-teal-50/70 border border-teal-200 text-primary rounded-lg text-xs font-semibold hover:bg-teal-100/70 transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">folder_shared</span>
+                    <span>Ver expediente completo</span>
+                  </button>
+                )}
               </div>
             </>
           ) : (

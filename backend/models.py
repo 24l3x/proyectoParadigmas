@@ -3,7 +3,7 @@ import re
 import secrets
 import string
 import uuid
-from sqlalchemy import Column, Integer, String, Date, Time, ForeignKey, func, case
+from sqlalchemy import Column, Integer, String, Date, Time, ForeignKey, func, case, or_, and_
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import declarative_base, relationship, Session
 from sqlalchemy.sql import text
@@ -111,8 +111,28 @@ class Paciente(Usuario):
         )
         return nueva_cita.agendar(db)
 
-    def darDeAlta(self, motivo: str):
-        pass
+    @property
+    def activo(self) -> bool:
+        return (self.estado or "").strip().lower() not in (
+            "dado de alta",
+            "dado_de_alta",
+            "archivado",
+            "inactivo",
+        )
+
+    @property
+    def nombre_completo(self) -> str:
+        return f"{self.nombre or ''} {self.apellidos or ''}".strip()
+
+    def darDeAlta(self, db: Session, motivo: str = None):
+        if not self.activo:
+            raise ValueError("El paciente ya se encuentra dado de alta / archivado.")
+        self.estado = "Dado de alta"
+        motivo_limpio = (motivo or "").strip()
+        self.estado_clinico = f"Dado de alta — {motivo_limpio}" if motivo_limpio else "Dado de alta"
+        db.commit()
+        db.refresh(self)
+        return self
 
 
 class Empleado(Usuario):
@@ -156,11 +176,77 @@ class Asistente(Empleado):
             Paciente.num_paciente.ilike(criterio)
         ).first()
         if not paciente:
-            paciente = db.query(Paciente).filter(
-                (Paciente.nombre.ilike(f"%{criterio}%")) |
-                (Paciente.apellidos.ilike(f"%{criterio}%"))
-            ).first()
+            resultados = self.buscarPacientes(db, criterio, limite=1)
+            paciente = resultados[0] if resultados else None
         return paciente
+
+    def buscarPacientes(self, db: Session, criterio: str, limite: int = 25):
+        criterio_limpio = (criterio or "").strip()
+        if not criterio_limpio:
+            return []
+
+        patron = f"%{criterio_limpio}%"
+        nombre_completo_expr = func.concat(Paciente.nombre, ' ', Paciente.apellidos)
+        condiciones = [
+            Paciente.num_paciente.ilike(patron),
+            Paciente.nombre.ilike(patron),
+            Paciente.apellidos.ilike(patron),
+            nombre_completo_expr.ilike(patron),
+        ]
+
+        tokens = [t for t in re.split(r"\s+", criterio_limpio) if t]
+        if len(tokens) > 1:
+            condiciones.append(
+                and_(*[
+                    or_(
+                        Paciente.nombre.ilike(f"%{token}%"),
+                        Paciente.apellidos.ilike(f"%{token}%"),
+                        Paciente.num_paciente.ilike(f"%{token}%"),
+                    )
+                    for token in tokens
+                ])
+            )
+
+        try:
+            uuid_buscado = uuid.UUID(criterio_limpio)
+            condiciones.append(Paciente.id_usuario == uuid_buscado)
+        except ValueError:
+            pass
+
+        orden_coincidencia = case(
+            (func.lower(Paciente.num_paciente) == criterio_limpio.lower(), 0),
+            (Paciente.num_paciente.ilike(f"{criterio_limpio}%"), 1),
+            else_=2,
+        )
+        orden_activo = case(
+            (func.lower(Paciente.estado).in_(["dado de alta", "dado_de_alta", "archivado", "inactivo"]), 1),
+            else_=0,
+        )
+
+        return (
+            db.query(Paciente)
+            .filter(or_(*condiciones))
+            .order_by(orden_coincidencia.asc(), orden_activo.asc(), Paciente.nombre.asc(), Paciente.apellidos.asc())
+            .limit(limite)
+            .all()
+        )
+
+    def obtenerPacientePorIdentificador(self, db: Session, identificador: str):
+        identificador_limpio = (identificador or "").strip()
+        if not identificador_limpio:
+            return None
+
+        paciente = db.query(Paciente).filter(
+            Paciente.num_paciente.ilike(identificador_limpio)
+        ).first()
+        if paciente:
+            return paciente
+
+        try:
+            uuid_buscado = uuid.UUID(identificador_limpio)
+            return db.query(Paciente).filter(Paciente.id_usuario == uuid_buscado).first()
+        except ValueError:
+            return None
 
     def agendarCita(self, db: Session, fecha, hora, num_paciente_ingresado, num_medico):
         paciente = self.buscarPaciente(db, num_paciente_ingresado)
@@ -350,3 +436,19 @@ class Cita(Base):
         db.commit()
         db.refresh(self)
         return self
+
+
+class Expediente(Base):
+    __tablename__ = 'expediente'
+    id_expediente = Column(Integer, primary_key=True, autoincrement=True)
+    num_paciente = Column(String, ForeignKey('paciente.num_paciente'))
+    fecha_creacion = Column(Date)
+
+
+class Consulta(Base):
+    __tablename__ = 'consulta'
+    id_consulta = Column(Integer, primary_key=True, autoincrement=True)
+    num_cita = Column(Integer, ForeignKey('cita.num_cita'))
+    id_expediente = Column(Integer, ForeignKey('expediente.id_expediente'))
+    sintomas_diagnostico = Column(String)
+    mot_alta = Column(String)

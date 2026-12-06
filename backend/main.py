@@ -1,6 +1,7 @@
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 import models, schemas
 from database import engine, get_db
@@ -53,6 +54,41 @@ def cambiar_contrasena(req: schemas.CambiarContrasenaRequest, db: Session = Depe
     return {"mensaje": "Contraseña actualizada exitosamente."}
 
 
+def _construir_resumen_paciente(
+    paciente: models.Paciente,
+    expediente: Optional[models.Expediente] = None,
+    mensaje: Optional[str] = None,
+) -> schemas.PacienteResumenResponse:
+    return schemas.PacienteResumenResponse(
+        id_usuario=paciente.id_usuario,
+        num_paciente=paciente.num_paciente,
+        nombre=paciente.nombre,
+        apellidos=paciente.apellidos,
+        nombre_completo=paciente.nombre_completo,
+        correo=paciente.correo,
+        estado=paciente.estado,
+        estado_clinico=paciente.estado_clinico,
+        activo=paciente.activo,
+        id_expediente=expediente.id_expediente if expediente else None,
+        fecha_creacion_expediente=expediente.fecha_creacion if expediente else None,
+        mensaje=mensaje,
+    )
+
+
+@app.get("/api/pacientes/buscar", response_model=List[schemas.PacienteResumenResponse])
+def buscar_pacientes_lista(
+    q: str = Query(..., min_length=1, description="Nombre completo o número/ID del paciente"),
+    limite: int = Query(default=25, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    criterio = q.strip()
+    if not criterio:
+        return []
+    asistente = models.Asistente()
+    pacientes = asistente.buscarPacientes(db, criterio, limite=limite)
+    return [_construir_resumen_paciente(p) for p in pacientes]
+
+
 @app.get("/api/pacientes/buscar/{criterio}")
 def buscar_paciente(criterio: str, db: Session = Depends(get_db)):
     asistente = models.Asistente()
@@ -60,11 +96,154 @@ def buscar_paciente(criterio: str, db: Session = Depends(get_db)):
     if not paciente:
         raise HTTPException(status_code=404, detail=f"No se encontró el paciente '{criterio}' en la base de datos.")
     return {
+        "id_usuario": str(paciente.id_usuario),
         "num_paciente": paciente.num_paciente,
         "nombre": paciente.nombre,
         "apellidos": paciente.apellidos,
-        "estado_clinico": paciente.estado_clinico
+        "nombre_completo": paciente.nombre_completo,
+        "correo": paciente.correo,
+        "estado": paciente.estado,
+        "estado_clinico": paciente.estado_clinico,
+        "activo": paciente.activo,
     }
+
+
+@app.get("/api/pacientes/{identificador}/historial", response_model=schemas.PacienteHistorialResponse)
+def obtener_historial_paciente(identificador: str, db: Session = Depends(get_db)):
+    asistente = models.Asistente()
+    paciente = asistente.obtenerPacientePorIdentificador(db, identificador)
+    if not paciente:
+        raise HTTPException(status_code=404, detail=f"Paciente '{identificador}' no encontrado.")
+
+    citas = (
+        db.query(models.Cita)
+        .filter(models.Cita.num_paciente == paciente.num_paciente)
+        .order_by(models.Cita.fecha.asc(), models.Cita.hora.asc())
+        .all()
+    )
+
+    for cita in citas:
+        if (cita.estado or "").lower() == "pendiente" and cita.horasRestantes() < 0:
+            cita.cancelar(db, motivo="Cancelada automáticamente (No se presentó)", force=True)
+
+    expediente = None
+    consultas_por_cita = {}
+    try:
+        expediente = (
+            db.query(models.Expediente)
+            .filter(models.Expediente.num_paciente == paciente.num_paciente)
+            .order_by(models.Expediente.id_expediente.asc())
+            .first()
+        )
+        nums_citas = [c.num_cita for c in citas]
+        if nums_citas:
+            consultas = (
+                db.query(models.Consulta)
+                .filter(models.Consulta.num_cita.in_(nums_citas))
+                .all()
+            )
+            consultas_por_cita = {con.num_cita: con for con in consultas}
+    except SQLAlchemyError:
+        db.rollback()
+
+    estados_finalizados = {"cancelada", "atendido", "atendida", "completada"}
+    estados_en_curso = {"en sala", "en espera"}
+    citas_proximas: List[schemas.CitaHistorialResponse] = []
+    citas_pasadas: List[schemas.CitaHistorialResponse] = []
+
+    for cita in citas:
+        estado_norm = (cita.estado or "").strip().lower()
+        consulta = consultas_por_cita.get(cita.num_cita)
+
+        if estado_norm == "cancelada":
+            motivo_resuelto = cita.mot_cancelacion or "Cita cancelada"
+        elif consulta and consulta.sintomas_diagnostico:
+            motivo_resuelto = consulta.sintomas_diagnostico
+        else:
+            motivo_resuelto = "Consulta médica general"
+
+        item = schemas.CitaHistorialResponse(
+            num_cita=cita.num_cita,
+            fecha=cita.fecha,
+            hora=cita.hora,
+            estado=cita.estado,
+            num_empleado_medico=cita.num_empleado_medico,
+            nombre_medico=cita.nombre_medico,
+            motivo=motivo_resuelto,
+            mot_cancelacion=cita.mot_cancelacion,
+            horas_restantes=cita.horas_restantes,
+            cancelable=cita.cancelable,
+        )
+
+        es_proxima = (
+            estado_norm not in estados_finalizados
+            and (cita.horasRestantes() >= 0 or estado_norm in estados_en_curso)
+        )
+        if es_proxima:
+            citas_proximas.append(item)
+        else:
+            citas_pasadas.append(item)
+
+    citas_proximas.sort(key=lambda c: (c.fecha, c.hora))
+    citas_pasadas.sort(key=lambda c: (c.fecha, c.hora), reverse=True)
+
+    return schemas.PacienteHistorialResponse(
+        paciente=_construir_resumen_paciente(paciente, expediente=expediente),
+        citas_proximas=citas_proximas,
+        citas_pasadas=citas_pasadas,
+        total_citas=len(citas),
+    )
+
+
+@app.patch("/api/pacientes/{identificador}/alta", response_model=schemas.PacienteResumenResponse)
+def dar_de_alta_paciente(
+    identificador: str,
+    req: Optional[schemas.AltaPacienteRequest] = None,
+    db: Session = Depends(get_db),
+):
+    if req and req.id_usuario_asistente and str(req.id_usuario_asistente) != "00000000-0000-0000-0000-000000000000":
+        asistente_auth = db.query(models.Asistente).filter(
+            models.Asistente.id_usuario == req.id_usuario_asistente
+        ).first()
+        if not asistente_auth:
+            from sqlalchemy.sql import text
+            row = db.execute(
+                text("SELECT id_usuario, rol FROM usuario WHERE id_usuario = :uid"),
+                {"uid": req.id_usuario_asistente},
+            ).mappings().first()
+            if not row or (row["rol"] or "").lower().strip() not in ("secretaria", "asistente", "admin"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Solo el personal autorizado de recepción puede dar de alta o archivar pacientes.",
+                )
+
+    asistente = models.Asistente()
+    paciente = asistente.obtenerPacientePorIdentificador(db, identificador)
+    if not paciente:
+        raise HTTPException(status_code=404, detail=f"Paciente '{identificador}' no encontrado.")
+
+    motivo = req.motivo if req else None
+    try:
+        paciente.darDeAlta(db, motivo=motivo)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    expediente = None
+    try:
+        expediente = (
+            db.query(models.Expediente)
+            .filter(models.Expediente.num_paciente == paciente.num_paciente)
+            .order_by(models.Expediente.id_expediente.asc())
+            .first()
+        )
+    except SQLAlchemyError:
+        db.rollback()
+
+    return _construir_resumen_paciente(
+        paciente,
+        expediente=expediente,
+        mensaje=f"Paciente {paciente.num_paciente} dado de alta / archivado correctamente.",
+    )
 
 
 @app.post("/api/pacientes", response_model=schemas.PacienteResponse)
