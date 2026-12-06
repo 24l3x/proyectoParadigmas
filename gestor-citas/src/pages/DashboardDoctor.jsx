@@ -28,6 +28,24 @@ const obtenerIniciales = (nombre) => {
   return (partes[0][0] + partes[1][0]).toUpperCase();
 };
 
+const prioridadEstadoCita = (estado) => {
+  const norm = (estado || '').trim().toLowerCase();
+  if (norm === 'en consulta') return 0;
+  if (norm === 'en sala') return 1;
+  return 2;
+};
+
+const estiloBadgeCita = (estado) => {
+  const norm = (estado || '').trim().toLowerCase();
+  if (norm === 'en consulta') {
+    return 'text-sky-700 bg-sky-50 border-sky-200';
+  }
+  if (norm === 'en sala') {
+    return 'text-emerald-700 bg-emerald-50 border-emerald-200';
+  }
+  return 'text-amber-700 bg-amber-50 border-amber-200';
+};
+
 const DashboardDoctor = ({ usuario, onLogout }) => {
   const [pestañaActiva, setPestañaActiva] = useState('citas');
   const [menuAbierto, setMenuAbierto] = useState(false);
@@ -45,9 +63,14 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
   const [soloMisCitas, setSoloMisCitas] = useState(false);
   const inicializadoRef = useRef(false);
 
-  // Paciente / cita seleccionada para recetar
+  // Paciente / cita seleccionada
   const [citaSeleccionada, setCitaSeleccionada] = useState(null);
   const [pacienteSeleccionado, setPacienteSeleccionado] = useState(null);
+
+  // Acciones de consulta
+  const [cambiandoEstadoCita, setCambiandoEstadoCita] = useState(false);
+  const [errorAccionCita, setErrorAccionCita] = useState('');
+  const [avisoConsulta, setAvisoConsulta] = useState('');
 
   // Formulario de receta
   const [diagnostico, setDiagnostico] = useState('');
@@ -79,20 +102,25 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
       setMedicamentos(medicamentosData);
       setRecetas(recetasData);
 
-      // Selección inicial automática para que el doctor pueda empezar de inmediato
+      // Selección inicial automática priorizando En consulta -> En sala -> Pendiente
       if (!inicializadoRef.current) {
         inicializadoRef.current = true;
         const activas = citasData
-          .filter((c) => ['en sala', 'pendiente', 'en espera'].includes((c.estado || '').toLowerCase()))
+          .filter((c) =>
+            ['en consulta', 'en sala', 'pendiente', 'en espera'].includes(
+              (c.estado || '').trim().toLowerCase()
+            )
+          )
           .sort((a, b) => {
-            const pa = (a.estado || '').toLowerCase() === 'en sala' ? 0 : 1;
-            const pb = (b.estado || '').toLowerCase() === 'en sala' ? 0 : 1;
-            return pa - pb;
+            const diff = prioridadEstadoCita(a.estado) - prioridadEstadoCita(b.estado);
+            if (diff !== 0) return diff;
+            return `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`);
           });
 
         if (activas.length > 0) {
           const primeraCita = activas[0];
-          const pacObj = pacientesData.find((p) => p.num_paciente === primeraCita.num_paciente) || null;
+          const pacObj =
+            pacientesData.find((p) => p.num_paciente === primeraCita.num_paciente) || null;
           setModoLista('espera');
           setCitaSeleccionada(primeraCita);
           setPacienteSeleccionado(
@@ -100,7 +128,9 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
               num_paciente: primeraCita.num_paciente,
               nombre: primeraCita.nombre_paciente || primeraCita.num_paciente,
               apellidos: '',
+              estado: 'Activo',
               estado_clinico: 'En consulta',
+              activo: true,
               id_expediente: null,
             }
           );
@@ -110,7 +140,18 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
           setPacienteSeleccionado(pacientesData[0]);
         }
       } else {
-        // Mantener actualizado id_expediente si se creó al guardar una receta
+        // Sincronizar la cita seleccionada en tiempo real (ej. si secretaría hizo Check-In)
+        setCitaSeleccionada((prev) => {
+          if (!prev) return prev;
+          const actualizada = citasData.find((c) => c.num_cita === prev.num_cita);
+          if (!actualizada) return null;
+          const est = (actualizada.estado || '').trim().toLowerCase();
+          if (est === 'atendido' || est === 'cancelada' || est === 'completada') {
+            return null;
+          }
+          return actualizada;
+        });
+
         setPacienteSeleccionado((prev) => {
           if (!prev) return prev;
           const actualizado = pacientesData.find((p) => p.num_paciente === prev.num_paciente);
@@ -130,7 +171,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
     }, 0);
     const intervalo = setInterval(() => {
       cargarDatosBackend(true);
-    }, 10000);
+    }, 5000);
     return () => {
       clearTimeout(inicial);
       clearInterval(intervalo);
@@ -139,12 +180,12 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
 
   const numEmpleadoUsuario = usuario?.num_empleado;
 
-  const citasEnEspera = useMemo(() => {
+  const citasEnCola = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
     return citas
       .filter((c) => {
-        const estado = (c.estado || '').toLowerCase();
-        if (!['en sala', 'pendiente', 'en espera'].includes(estado)) return false;
+        const estado = (c.estado || '').trim().toLowerCase();
+        if (!['en consulta', 'en sala', 'pendiente', 'en espera'].includes(estado)) return false;
         if (soloMisCitas && numEmpleadoUsuario) {
           if ((c.num_empleado_medico || '').toLowerCase() !== numEmpleadoUsuario.toLowerCase()) {
             return false;
@@ -157,12 +198,19 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
         return true;
       })
       .sort((a, b) => {
-        const pa = (a.estado || '').toLowerCase() === 'en sala' ? 0 : 1;
-        const pb = (b.estado || '').toLowerCase() === 'en sala' ? 0 : 1;
-        if (pa !== pb) return pa - pb;
+        const diff = prioridadEstadoCita(a.estado) - prioridadEstadoCita(b.estado);
+        if (diff !== 0) return diff;
         return `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`);
       });
   }, [citas, soloMisCitas, numEmpleadoUsuario, busqueda]);
+
+  const citasListasCount = useMemo(
+    () =>
+      citasEnCola.filter((c) =>
+        ['en consulta', 'en sala'].includes((c.estado || '').trim().toLowerCase())
+      ).length,
+    [citasEnCola]
+  );
 
   const pacientesFiltrados = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
@@ -190,6 +238,28 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
     });
   }, [recetas, busqueda]);
 
+  // Cita activa relacionada al paciente seleccionado (por si se eligió desde la pestaña Pacientes)
+  const citaActivaDelPaciente = useMemo(() => {
+    if (!pacienteSeleccionado?.num_paciente) return null;
+    const candidatas = citas
+      .filter(
+        (c) =>
+          (c.num_paciente || '').toLowerCase() === pacienteSeleccionado.num_paciente.toLowerCase() &&
+          ['en consulta', 'en sala', 'pendiente', 'en espera'].includes(
+            (c.estado || '').trim().toLowerCase()
+          )
+      )
+      .sort((a, b) => prioridadEstadoCita(a.estado) - prioridadEstadoCita(b.estado));
+    return candidatas[0] || null;
+  }, [citas, pacienteSeleccionado]);
+
+  const citaEfectiva = citaSeleccionada || citaActivaDelPaciente;
+  const estadoCitaEfectiva = (citaEfectiva?.estado || '').trim().toLowerCase();
+  const estaEnConsulta = estadoCitaEfectiva === 'en consulta';
+  const estaEnSala = estadoCitaEfectiva === 'en sala';
+  const estaPendienteCheckIn =
+    estadoCitaEfectiva === 'pendiente' || estadoCitaEfectiva === 'en espera';
+
   const seleccionarCita = (cita) => {
     setCitaSeleccionada(cita);
     const pacObj = pacientes.find((p) => p.num_paciente === cita.num_paciente);
@@ -198,18 +268,110 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
         num_paciente: cita.num_paciente,
         nombre: cita.nombre_paciente || cita.num_paciente,
         apellidos: '',
+        estado: 'Activo',
         estado_clinico: 'En consulta',
+        activo: true,
         id_expediente: null,
       }
     );
     setErrorFormulario('');
+    setErrorAccionCita('');
+    setAvisoConsulta('');
   };
 
   const seleccionarPacienteDirecto = (paciente) => {
     setPacienteSeleccionado(paciente);
-    // Si ese paciente tiene una cita en sala o pendiente, vincularla opcionalmente solo si se elige en la pestaña de citas
-    setCitaSeleccionada(null);
+    // Si tiene cita en consulta o en sala, vincularla para que el médico vea el estado real
+    const citaPac = citas
+      .filter(
+        (c) =>
+          (c.num_paciente || '').toLowerCase() === paciente.num_paciente.toLowerCase() &&
+          ['en consulta', 'en sala'].includes((c.estado || '').trim().toLowerCase())
+      )
+      .sort((a, b) => prioridadEstadoCita(a.estado) - prioridadEstadoCita(b.estado))[0];
+    setCitaSeleccionada(citaPac || null);
     setErrorFormulario('');
+    setErrorAccionCita('');
+    setAvisoConsulta('');
+  };
+
+  const handleIniciarConsulta = async (citaObjetivo) => {
+    if (!citaObjetivo) return;
+    setCambiandoEstadoCita(true);
+    setErrorAccionCita('');
+    setAvisoConsulta('');
+
+    try {
+      const res = await fetch(`/api/citas/${citaObjetivo.num_cita}/iniciar-consulta`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id_usuario_medico: usuario?.id || '00000000-0000-0000-0000-000000000000',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorAccionCita(
+          typeof data.detail === 'string'
+            ? data.detail
+            : 'No se pudo iniciar la consulta para esta cita.'
+        );
+        return;
+      }
+
+      setCitaSeleccionada(data);
+      setAvisoConsulta(`Consulta iniciada para la Cita #${data.num_cita}. Ya puedes emitir la receta médica.`);
+      await cargarDatosBackend(true);
+    } catch (error) {
+      console.error('Error al iniciar consulta:', error);
+      setErrorAccionCita('Error de conexión con el servidor al iniciar la consulta.');
+    } finally {
+      setCambiandoEstadoCita(false);
+    }
+  };
+
+  const handleFinalizarSinReceta = async (citaObjetivo) => {
+    if (!citaObjetivo) return;
+    if (
+      !confirm(
+        `¿Confirmas finalizar la consulta de la Cita #${citaObjetivo.num_cita} sin emitir receta médica? La cita pasará a estado "Atendido".`
+      )
+    ) {
+      return;
+    }
+
+    setCambiandoEstadoCita(true);
+    setErrorAccionCita('');
+    setAvisoConsulta('');
+
+    try {
+      const res = await fetch(`/api/citas/${citaObjetivo.num_cita}/finalizar-consulta`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id_usuario_medico: usuario?.id || '00000000-0000-0000-0000-000000000000',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorAccionCita(
+          typeof data.detail === 'string'
+            ? data.detail
+            : 'No se pudo finalizar la consulta.'
+        );
+        return;
+      }
+
+      setCitaSeleccionada(null);
+      limpiarFormulario();
+      setAvisoConsulta(`La Cita #${data.num_cita} fue finalizada y marcada como "Atendido".`);
+      await cargarDatosBackend(true);
+    } catch (error) {
+      console.error('Error al finalizar consulta:', error);
+      setErrorAccionCita('Error de conexión con el servidor al finalizar la consulta.');
+    } finally {
+      setCambiandoEstadoCita(false);
+    }
   };
 
   const actualizarTratamiento = (indice, campo, valor) => {
@@ -236,6 +398,13 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
   const handleEmitirReceta = async (e) => {
     e.preventDefault();
     setErrorFormulario('');
+
+    if (!estaEnConsulta || !citaEfectiva?.num_cita) {
+      setErrorFormulario(
+        'Solo se pueden emitir recetas médicas cuando el paciente está en consulta activa.'
+      );
+      return;
+    }
 
     if (!pacienteSeleccionado?.num_paciente) {
       setErrorFormulario('Selecciona un paciente antes de emitir la receta.');
@@ -278,7 +447,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
         body: JSON.stringify({
           id_usuario_medico: usuario?.id || '00000000-0000-0000-0000-000000000000',
           num_paciente: pacienteSeleccionado.num_paciente,
-          num_cita: citaSeleccionada ? citaSeleccionada.num_cita : null,
+          num_cita: citaEfectiva.num_cita,
           sintomas_diagnostico: diagnostico.trim(),
           mot_alta: motAlta.trim() || null,
           tratamientos: tratamientosValidos.map((t) => ({
@@ -301,16 +470,10 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
         return;
       }
 
-      // Mostrar alerta emergente de éxito
       setAlertaRecetaExitosa(data);
       limpiarFormulario();
-
-      // Si atendimos una cita, deseleccionarla porque ya pasó a "Atendido"
-      if (citaSeleccionada) {
-        setCitaSeleccionada(null);
-      }
-
-      // Refrescar citas, pacientes (expediente), medicamentos y recetas desde la BD
+      setCitaSeleccionada(null);
+      setAvisoConsulta('');
       await cargarDatosBackend(true);
     } catch (error) {
       console.error('Error al emitir receta:', error);
@@ -379,8 +542,8 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                     onClick={() => setPestañaActiva('citas')}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-xs transition-colors"
                   >
-                    <span className="material-symbols-outlined text-[16px]">add</span>
-                    <span>Nueva Receta</span>
+                    <span className="material-symbols-outlined text-[16px]">stethoscope</span>
+                    <span>Ir al Consultorio</span>
                   </button>
                 </div>
               </div>
@@ -390,7 +553,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                   <span className="material-symbols-outlined text-4xl text-slate-300 mb-2">prescriptions</span>
                   <p className="text-sm font-semibold text-slate-600">No hay recetas registradas todavía</p>
                   <p className="text-xs text-slate-400 mt-1">
-                    Emite una receta desde el Consultorio para que aparezca guardada aquí.
+                    Inicia una consulta desde el Consultorio para emitir una receta médica.
                   </p>
                 </div>
               ) : (
@@ -416,7 +579,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                               Expediente #{receta.id_expediente}
                               {receta.num_cita
                                 ? ` • Cita #${receta.num_cita}${receta.fecha_cita ? ` (${receta.fecha_cita} ${formatearHora12(receta.hora_cita)})` : ''}`
-                                : ' • Consulta directa'}
+                                : ' • Consulta médica'}
                               {receta.nombre_medico ? ` • ${receta.nombre_medico}` : ''}
                             </p>
                           </div>
@@ -476,7 +639,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
               )}
             </div>
           ) : (
-            /* VISTA PRINCIPAL: CONSULTORIO MÉDICO Y EMISIÓN DE RECETAS */
+            /* VISTA PRINCIPAL: CONSULTORIO MÉDICO */
             <>
               <div className="mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -485,7 +648,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                   </h1>
                   <p className="text-xs text-slate-500 mt-1">
                     Dr. {nombreCompletoDoctor}
-                    {usuario?.num_empleado ? ` (${usuario.num_empleado})` : ''} • Emite recetas médicas y guárdalas directamente en el expediente del paciente.
+                    {usuario?.num_empleado ? ` (${usuario.num_empleado})` : ''} • Inicia la consulta de pacientes en sala para emitir recetas y cerrar la atención.
                   </p>
                 </div>
                 <button
@@ -499,9 +662,8 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
               </div>
 
               <div className="grid grid-cols-12 gap-5 lg:gap-6 items-start">
-                {/* Columna Izquierda: Citas en Espera y Directorio de Pacientes (BD) */}
+                {/* Columna Izquierda: Cola del Consultorio y Directorio de Pacientes */}
                 <div className="col-span-12 lg:col-span-4 bg-white border border-outline-light rounded-xl overflow-hidden shadow-2xs flex flex-col">
-                  {/* Selector de Modo */}
                   <div className="bg-slate-50 border-b border-outline-light p-2.5 flex gap-1.5">
                     <button
                       type="button"
@@ -513,7 +675,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                       }`}
                     >
                       <span className="material-symbols-outlined text-[15px]">schedule</span>
-                      <span>En Espera ({citasEnEspera.length})</span>
+                      <span>Citas ({citasEnCola.length})</span>
                     </button>
                     <button
                       type="button"
@@ -529,43 +691,47 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                     </button>
                   </div>
 
-                  {modoLista === 'espera' && usuario?.num_empleado && (
-                    <div className="px-3 pt-2.5 pb-1 flex items-center justify-between bg-slate-50/40 border-b border-outline-light/60">
-                      <span className="text-[11px] font-medium text-slate-500">Filtro de citas:</span>
-                      <button
-                        type="button"
-                        onClick={() => setSoloMisCitas((prev) => !prev)}
-                        className="text-[11px] font-semibold text-primary hover:underline"
-                      >
-                        {soloMisCitas ? 'Viendo solo mis citas' : 'Viendo todas las citas'}
-                      </button>
+                  {modoLista === 'espera' && (
+                    <div className="px-3 py-2 flex items-center justify-between bg-slate-50/50 border-b border-outline-light/60 text-[11px]">
+                      <span className="font-medium text-slate-500">
+                        Listos / en consulta: <strong className="text-primary">{citasListasCount}</strong>
+                      </span>
+                      {usuario?.num_empleado && (
+                        <button
+                          type="button"
+                          onClick={() => setSoloMisCitas((prev) => !prev)}
+                          className="font-semibold text-primary hover:underline"
+                        >
+                          {soloMisCitas ? 'Solo mis citas' : 'Todas las citas'}
+                        </button>
+                      )}
                     </div>
                   )}
 
-                  {/* Lista */}
                   <div className="flex flex-col gap-2 p-3 bg-slate-50/30 max-h-[540px] overflow-y-auto">
                     {modoLista === 'espera' ? (
-                      citasEnEspera.length === 0 ? (
+                      citasEnCola.length === 0 ? (
                         <div className="p-6 text-center text-slate-500 flex flex-col items-center gap-2">
                           <span className="material-symbols-outlined text-3xl text-slate-300">event_available</span>
                           <p className="text-xs font-semibold text-slate-600">
-                            No hay citas en espera por el momento.
+                            No hay citas activas por el momento.
                           </p>
                           <p className="text-[11px] text-slate-400">
-                            Puedes seleccionar cualquier paciente registrado para emitir una receta directa.
+                            Cuando recepción realice Check-In a un paciente aparecerá aquí listo para iniciar consulta.
                           </p>
                           <button
                             type="button"
                             onClick={() => setModoLista('pacientes')}
                             className="mt-1 px-3 py-1.5 bg-teal-50 border border-teal-200 text-primary rounded-lg text-xs font-semibold hover:bg-teal-100/70 transition-colors"
                           >
-                            Ver lista de pacientes ({pacientes.length})
+                            Consultar expedientes ({pacientes.length})
                           </button>
                         </div>
                       ) : (
-                        citasEnEspera.map((cita) => {
-                          const activo = citaSeleccionada?.num_cita === cita.num_cita;
-                          const enSala = (cita.estado || '').toLowerCase() === 'en sala';
+                        citasEnCola.map((cita) => {
+                          const activo = citaEfectiva?.num_cita === cita.num_cita;
+                          const estNorm = (cita.estado || '').trim().toLowerCase();
+                          const esPendiente = estNorm === 'pendiente' || estNorm === 'en espera';
                           return (
                             <div
                               key={cita.num_cita}
@@ -573,6 +739,8 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                               className={`p-3.5 rounded-lg cursor-pointer transition-all border ${
                                 activo
                                   ? 'bg-teal-50/70 border-primary shadow-sm ring-1 ring-primary/20'
+                                  : esPendiente
+                                  ? 'bg-slate-50/80 border-outline-light/80 hover:border-slate-300'
                                   : 'bg-white border-outline-light hover:border-slate-300 shadow-2xs'
                               }`}
                             >
@@ -587,15 +755,20 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                               <p className="text-[11px] text-slate-500 font-mono mb-2">
                                 {cita.num_paciente} • Cita #{cita.num_cita} • {cita.fecha}
                               </p>
-                              <span
-                                className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
-                                  enSala
-                                    ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                                    : 'text-amber-700 bg-amber-50 border-amber-200'
-                                }`}
-                              >
-                                {cita.estado}
-                              </span>
+                              <div className="flex items-center justify-between gap-2">
+                                <span
+                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${estiloBadgeCita(
+                                    cita.estado
+                                  )}`}
+                                >
+                                  {cita.estado}
+                                </span>
+                                {esPendiente && (
+                                  <span className="text-[10px] text-slate-400 font-medium">
+                                    Sin Check-In
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           );
                         })
@@ -611,6 +784,11 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                         const totalRecetasPac = recetas.filter(
                           (r) => (r.num_paciente || '').toLowerCase() === pac.num_paciente.toLowerCase()
                         ).length;
+                        const citaPac = citas.find(
+                          (c) =>
+                            (c.num_paciente || '').toLowerCase() === pac.num_paciente.toLowerCase() &&
+                            ['en consulta', 'en sala'].includes((c.estado || '').trim().toLowerCase())
+                        );
                         return (
                           <div
                             key={pac.num_paciente}
@@ -629,13 +807,25 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                                 {pac.num_paciente}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between gap-2 mt-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 mt-1.5">
                               <span className="text-[11px] text-slate-500 truncate">
                                 {pac.id_expediente ? `Exp. #${pac.id_expediente}` : 'Sin expediente aún'}
                               </span>
-                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
-                                {totalRecetasPac} {totalRecetasPac === 1 ? 'receta' : 'recetas'}
-                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {citaPac && (
+                                  <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${estiloBadgeCita(citaPac.estado)}`}>
+                                    {citaPac.estado}
+                                  </span>
+                                )}
+                                {pac.activo === false && (
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
+                                    Alta
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                                  {totalRecetasPac} {totalRecetasPac === 1 ? 'receta' : 'recetas'}
+                                </span>
+                              </div>
                             </div>
                           </div>
                         );
@@ -644,13 +834,10 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                   </div>
                 </div>
 
-                {/* Columna Derecha: Área de Trabajo Médico y Formulario de Receta */}
+                {/* Columna Derecha: Control de Consulta, Receta y Expediente */}
                 {pacienteSeleccionado ? (
                   <div className="col-span-12 lg:col-span-8 flex flex-col gap-5">
-                    <form
-                      onSubmit={handleEmitirReceta}
-                      className="bg-white border border-outline-light rounded-xl p-4 sm:p-6 shadow-2xs flex flex-col gap-5"
-                    >
+                    <div className="bg-white border border-outline-light rounded-xl p-4 sm:p-6 shadow-2xs flex flex-col gap-5">
                       {/* Encabezado del Paciente Seleccionado */}
                       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 border-b border-outline-light pb-4">
                         <div className="flex items-center gap-3 min-w-0">
@@ -658,21 +845,28 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                             {obtenerIniciales(nombreCompletoPaciente)}
                           </div>
                           <div className="min-w-0">
-                            <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
-                              {nombreCompletoPaciente}
-                            </h2>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                                {nombreCompletoPaciente}
+                              </h2>
+                              {pacienteSeleccionado.activo === false && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                  Dado de alta
+                                </span>
+                              )}
+                            </div>
                             <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-500">
                               <span className="font-mono font-semibold text-primary">
                                 {pacienteSeleccionado.num_paciente}
                               </span>
                               <span>•</span>
-                              <span>Estado: {pacienteSeleccionado.estado_clinico || 'Estable'}</span>
-                              {citaSeleccionada && (
+                              <span>Estado clínico: {pacienteSeleccionado.estado_clinico || 'Estable'}</span>
+                              {citaEfectiva && (
                                 <>
                                   <span>•</span>
-                                  <span className="text-emerald-700 font-semibold">
-                                    Cita #{citaSeleccionada.num_cita} ({citaSeleccionada.fecha}{' '}
-                                    {formatearHora12(citaSeleccionada.hora)})
+                                  <span className="font-semibold text-slate-700">
+                                    Cita #{citaEfectiva.num_cita} ({citaEfectiva.fecha}{' '}
+                                    {formatearHora12(citaEfectiva.hora)})
                                   </span>
                                 </>
                               )}
@@ -680,193 +874,295 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                           </div>
                         </div>
 
-                        <span className="self-start sm:self-auto px-3 py-1 bg-slate-100 text-slate-700 font-mono text-xs rounded-lg border border-outline-light shrink-0">
-                          {pacienteSeleccionado.id_expediente
-                            ? `Expediente #${pacienteSeleccionado.id_expediente}`
-                            : 'Expediente automático'}
-                        </span>
-                      </div>
-
-                      {citaSeleccionada && (
-                        <div className="bg-teal-50/60 border border-teal-200 rounded-lg px-3.5 py-2.5 text-xs text-teal-900 flex items-center gap-2">
-                          <span className="material-symbols-outlined text-[18px] text-primary shrink-0">info</span>
-                          <span>
-                            Estás atendiendo la <strong>Cita #{citaSeleccionada.num_cita}</strong>. Al emitir la receta se guardará en la base de datos y la cita cambiará a estado <strong>Atendido</strong>.
+                        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                          {citaEfectiva && (
+                            <span
+                              className={`px-2.5 py-1 text-xs font-bold rounded-lg border ${estiloBadgeCita(
+                                citaEfectiva.estado
+                              )}`}
+                            >
+                              {citaEfectiva.estado}
+                            </span>
+                          )}
+                          <span className="px-3 py-1 bg-slate-100 text-slate-700 font-mono text-xs rounded-lg border border-outline-light">
+                            {pacienteSeleccionado.id_expediente
+                              ? `Expediente #${pacienteSeleccionado.id_expediente}`
+                              : 'Expediente automático'}
                           </span>
                         </div>
-                      )}
-
-                      {/* 1. Diagnóstico y Notas Clínicas */}
-                      <div>
-                        <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2 mb-2">
-                          <span className="material-symbols-outlined text-[16px] text-primary">monitor_heart</span>
-                          Diagnóstico y Notas Clínicas *
-                        </label>
-                        <textarea
-                          rows="3"
-                          required
-                          placeholder="Escribe la valoración del paciente, síntomas observados y diagnóstico médico..."
-                          value={diagnostico}
-                          onChange={(e) => setDiagnostico(e.target.value)}
-                          className="w-full p-3 bg-slate-50 border border-outline-light rounded-lg text-sm focus:bg-white focus:border-primary focus:outline-none resize-none"
-                        />
                       </div>
 
-                      {/* 2. Medicamentos y Tratamiento */}
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2">
-                            <span className="material-symbols-outlined text-[16px] text-primary">prescriptions</span>
-                            Medicamentos / Tratamiento *
-                          </label>
+                      {avisoConsulta && (
+                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-3.5 py-2.5 text-xs font-medium flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="material-symbols-outlined text-[18px] text-emerald-600 shrink-0">
+                              check_circle
+                            </span>
+                            <span>{avisoConsulta}</span>
+                          </div>
                           <button
                             type="button"
-                            onClick={agregarFilaTratamiento}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-50 border border-teal-200 text-primary rounded-lg text-xs font-bold hover:bg-teal-100/70 transition-colors"
+                            onClick={() => setAvisoConsulta('')}
+                            className="p-0.5 rounded hover:bg-emerald-100 text-emerald-700 flex items-center"
                           >
-                            <span className="material-symbols-outlined text-[15px]">add</span>
-                            <span>Agregar medicamento</span>
+                            <span className="material-symbols-outlined text-[16px]">close</span>
                           </button>
-                        </div>
-
-                        <datalist id="catalogo-medicamentos">
-                          {medicamentos.map((m) => (
-                            <option key={m.id_medicamento} value={m.nombre_farmaco} />
-                          ))}
-                        </datalist>
-
-                        <div className="flex flex-col gap-3">
-                          {tratamientos.map((item, idx) => (
-                            <div
-                              key={idx}
-                              className="bg-teal-50/30 border border-teal-200/80 rounded-xl p-3.5 flex flex-col gap-3"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold uppercase text-teal-800">
-                                  Medicamento #{idx + 1}
-                                </span>
-                                {tratamientos.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => eliminarFilaTratamiento(idx)}
-                                    className="text-red-600 hover:bg-red-50 px-2 py-0.5 rounded text-xs font-semibold flex items-center gap-1 transition-colors"
-                                  >
-                                    <span className="material-symbols-outlined text-[15px]">delete</span>
-                                    <span>Quitar</span>
-                                  </button>
-                                )}
-                              </div>
-
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div className="sm:col-span-2">
-                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                    Nombre del fármaco
-                                  </label>
-                                  <input
-                                    type="text"
-                                    list="catalogo-medicamentos"
-                                    required
-                                    placeholder="Ej. Paracetamol 500mg, Ibuprofeno 400mg, Amoxicilina 500mg..."
-                                    value={item.nombre_farmaco}
-                                    onChange={(e) => actualizarTratamiento(idx, 'nombre_farmaco', e.target.value)}
-                                    className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
-                                  />
-                                </div>
-
-                                <div>
-                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                    Dosis
-                                  </label>
-                                  <input
-                                    type="text"
-                                    required
-                                    placeholder="Ej. 1 tableta (500 mg)"
-                                    value={item.dosis}
-                                    onChange={(e) => actualizarTratamiento(idx, 'dosis', e.target.value)}
-                                    className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
-                                  />
-                                </div>
-
-                                <div>
-                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                    Frecuencia
-                                  </label>
-                                  <input
-                                    type="text"
-                                    required
-                                    placeholder="Ej. Cada 8 horas"
-                                    value={item.frecuencia}
-                                    onChange={(e) => actualizarTratamiento(idx, 'frecuencia', e.target.value)}
-                                    className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
-                                  />
-                                </div>
-
-                                <div className="sm:col-span-2">
-                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                    Duración
-                                  </label>
-                                  <input
-                                    type="text"
-                                    required
-                                    placeholder="Ej. Durante 5 días"
-                                    value={item.duracion}
-                                    onChange={(e) => actualizarTratamiento(idx, 'duracion', e.target.value)}
-                                    className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* 3. Indicaciones Adicionales / Motivo de Alta */}
-                      <div>
-                        <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2 mb-2">
-                          <span className="material-symbols-outlined text-[16px] text-primary">clinical_notes</span>
-                          Indicaciones Adicionales / Motivo de Alta (Opcional)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ej. Reposo relativo, abundante hidratación y revisión en 7 días..."
-                          value={motAlta}
-                          onChange={(e) => setMotAlta(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-outline-light rounded-lg text-xs focus:bg-white focus:border-primary focus:outline-none"
-                        />
-                      </div>
-
-                      {errorFormulario && (
-                        <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3.5 py-2.5 text-xs font-medium flex items-start gap-2">
-                          <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">error</span>
-                          <span>{errorFormulario}</span>
                         </div>
                       )}
 
-                      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-outline-light">
-                        <button
-                          type="button"
-                          onClick={limpiarFormulario}
-                          disabled={guardandoReceta}
-                          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 border border-outline-light text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors"
-                        >
-                          Limpiar
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={guardandoReceta}
-                          className="w-full sm:w-auto px-5 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary-hover shadow-xs flex items-center justify-center gap-1.5 transition-colors disabled:bg-slate-400 disabled:cursor-not-allowed"
-                        >
-                          <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                          <span>
-                            {guardandoReceta
-                              ? 'Guardando receta en BD...'
-                              : citaSeleccionada
-                              ? 'Emitir Receta y Finalizar Cita'
-                              : 'Emitir Receta y Guardar'}
-                          </span>
-                        </button>
-                      </div>
-                    </form>
+                      {errorAccionCita && (
+                        <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3.5 py-2.5 text-xs font-medium flex items-center gap-2">
+                          <span className="material-symbols-outlined text-[18px] shrink-0">error</span>
+                          <span>{errorAccionCita}</span>
+                        </div>
+                      )}
+
+                      {/* COMPUERTA DE FLUJO CLÍNICO */}
+                      {estaEnConsulta ? (
+                        <form onSubmit={handleEmitirReceta} className="flex flex-col gap-5">
+                          <div className="bg-sky-50/80 border border-sky-200 rounded-xl px-4 py-3 text-xs text-sky-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-start sm:items-center gap-2.5">
+                              <span className="material-symbols-outlined text-[20px] text-sky-700 shrink-0">
+                                stethoscope
+                              </span>
+                              <span>
+                                <strong>Consulta en curso (Cita #{citaEfectiva.num_cita}).</strong> Al emitir la receta se guardará en el expediente y la cita pasará a <strong>Atendido</strong>.
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={cambiandoEstadoCita || guardandoReceta}
+                              onClick={() => handleFinalizarSinReceta(citaEfectiva)}
+                              className="self-start sm:self-auto px-3 py-1.5 bg-white border border-sky-200 text-sky-800 rounded-lg text-[11px] font-semibold hover:bg-sky-100/60 transition-colors whitespace-nowrap disabled:opacity-60"
+                            >
+                              Finalizar sin receta
+                            </button>
+                          </div>
+
+                          {/* 1. Diagnóstico y Notas Clínicas */}
+                          <div>
+                            <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2 mb-2">
+                              <span className="material-symbols-outlined text-[16px] text-primary">monitor_heart</span>
+                              Diagnóstico y Notas Clínicas *
+                            </label>
+                            <textarea
+                              rows="3"
+                              required
+                              placeholder="Escribe la valoración del paciente, síntomas observados y diagnóstico médico..."
+                              value={diagnostico}
+                              onChange={(e) => setDiagnostico(e.target.value)}
+                              className="w-full p-3 bg-slate-50 border border-outline-light rounded-lg text-sm focus:bg-white focus:border-primary focus:outline-none resize-none"
+                            />
+                          </div>
+
+                          {/* 2. Medicamentos y Tratamiento */}
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2">
+                                <span className="material-symbols-outlined text-[16px] text-primary">prescriptions</span>
+                                Medicamentos / Tratamiento *
+                              </label>
+                              <button
+                                type="button"
+                                onClick={agregarFilaTratamiento}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-50 border border-teal-200 text-primary rounded-lg text-xs font-bold hover:bg-teal-100/70 transition-colors"
+                              >
+                                <span className="material-symbols-outlined text-[15px]">add</span>
+                                <span>Agregar medicamento</span>
+                              </button>
+                            </div>
+
+                            <datalist id="catalogo-medicamentos">
+                              {medicamentos.map((m) => (
+                                <option key={m.id_medicamento} value={m.nombre_farmaco} />
+                              ))}
+                            </datalist>
+
+                            <div className="flex flex-col gap-3">
+                              {tratamientos.map((item, idx) => (
+                                <div
+                                  key={idx}
+                                  className="bg-teal-50/30 border border-teal-200/80 rounded-xl p-3.5 flex flex-col gap-3"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-bold uppercase text-teal-800">
+                                      Medicamento #{idx + 1}
+                                    </span>
+                                    {tratamientos.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => eliminarFilaTratamiento(idx)}
+                                        className="text-red-600 hover:bg-red-50 px-2 py-0.5 rounded text-xs font-semibold flex items-center gap-1 transition-colors"
+                                      >
+                                        <span className="material-symbols-outlined text-[15px]">delete</span>
+                                        <span>Quitar</span>
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="sm:col-span-2">
+                                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                        Nombre del fármaco
+                                      </label>
+                                      <input
+                                        type="text"
+                                        list="catalogo-medicamentos"
+                                        required
+                                        placeholder="Ej. Paracetamol 500mg, Ibuprofeno 400mg, Amoxicilina 500mg..."
+                                        value={item.nombre_farmaco}
+                                        onChange={(e) => actualizarTratamiento(idx, 'nombre_farmaco', e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                        Dosis
+                                      </label>
+                                      <input
+                                        type="text"
+                                        required
+                                        placeholder="Ej. 1 tableta (500 mg)"
+                                        value={item.dosis}
+                                        onChange={(e) => actualizarTratamiento(idx, 'dosis', e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                        Frecuencia
+                                      </label>
+                                      <input
+                                        type="text"
+                                        required
+                                        placeholder="Ej. Cada 8 horas"
+                                        value={item.frecuencia}
+                                        onChange={(e) => actualizarTratamiento(idx, 'frecuencia', e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
+                                      />
+                                    </div>
+
+                                    <div className="sm:col-span-2">
+                                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                        Duración
+                                      </label>
+                                      <input
+                                        type="text"
+                                        required
+                                        placeholder="Ej. Durante 5 días"
+                                        value={item.duracion}
+                                        onChange={(e) => actualizarTratamiento(idx, 'duracion', e.target.value)}
+                                        className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* 3. Indicaciones Adicionales / Motivo de Alta */}
+                          <div>
+                            <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2 mb-2">
+                              <span className="material-symbols-outlined text-[16px] text-primary">clinical_notes</span>
+                              Indicaciones Adicionales / Motivo de Alta (Opcional)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="Ej. Reposo relativo, abundante hidratación y revisión en 7 días..."
+                              value={motAlta}
+                              onChange={(e) => setMotAlta(e.target.value)}
+                              className="w-full px-3.5 py-2.5 bg-slate-50 border border-outline-light rounded-lg text-xs focus:bg-white focus:border-primary focus:outline-none"
+                            />
+                          </div>
+
+                          {errorFormulario && (
+                            <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3.5 py-2.5 text-xs font-medium flex items-start gap-2">
+                              <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">error</span>
+                              <span>{errorFormulario}</span>
+                            </div>
+                          )}
+
+                          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-outline-light">
+                            <button
+                              type="button"
+                              onClick={limpiarFormulario}
+                              disabled={guardandoReceta}
+                              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 border border-outline-light text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors"
+                            >
+                              Limpiar
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={guardandoReceta}
+                              className="w-full sm:w-auto px-5 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary-hover shadow-xs flex items-center justify-center gap-1.5 transition-colors disabled:bg-slate-400 disabled:cursor-not-allowed"
+                            >
+                              <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                              <span>
+                                {guardandoReceta
+                                  ? 'Guardando receta en BD...'
+                                  : 'Emitir Receta y Finalizar Consulta'}
+                              </span>
+                            </button>
+                          </div>
+                        </form>
+                      ) : estaEnSala ? (
+                        <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="flex items-start gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                              <span className="material-symbols-outlined text-[22px]">meeting_room</span>
+                            </div>
+                            <div>
+                              <h3 className="font-headline font-bold text-sm text-emerald-950">
+                                Paciente en sala de espera (Check-In confirmado)
+                              </h3>
+                              <p className="text-xs text-emerald-800 mt-1 leading-relaxed">
+                                Recepción ya registró la llegada de <strong>{nombreCompletoPaciente}</strong> para la <strong>Cita #{citaEfectiva.num_cita}</strong>. Inicia la consulta para habilitar el diagnóstico y la emisión de recetas.
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={cambiandoEstadoCita}
+                            onClick={() => handleIniciarConsulta(citaEfectiva)}
+                            className="w-full sm:w-auto px-5 py-2.5 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary-hover shadow-xs transition-colors flex items-center justify-center gap-2 shrink-0 disabled:bg-slate-400"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">play_arrow</span>
+                            <span>{cambiandoEstadoCita ? 'Iniciando...' : 'Iniciar Consulta'}</span>
+                          </button>
+                        </div>
+                      ) : estaPendienteCheckIn ? (
+                        <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-5 flex items-start gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[22px]">hourglass_top</span>
+                          </div>
+                          <div>
+                            <h3 className="font-headline font-bold text-sm text-amber-950">
+                              Esperando Check-In en recepción
+                            </h3>
+                            <p className="text-xs text-amber-900/90 mt-1 leading-relaxed">
+                              La <strong>Cita #{citaEfectiva.num_cita}</strong> ({citaEfectiva.fecha} a las {formatearHora12(citaEfectiva.hora)}) aún se encuentra en estado <strong>{citaEfectiva.estado}</strong>. Solicita a recepción confirmar la llegada (Check-In) para pasar al paciente a consulta y emitir recetas.
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bg-slate-50 border border-outline-light rounded-xl p-5 flex items-start gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-slate-200/70 text-slate-600 flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[22px]">lock</span>
+                          </div>
+                          <div>
+                            <h3 className="font-headline font-bold text-sm text-slate-800">
+                              Consulta no iniciada (Solo visualización de historial)
+                            </h3>
+                            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                              Solo es posible emitir recetas médicas cuando el paciente tiene una cita con Check-In confirmado y se encuentra <strong>En consulta</strong>. Mientras tanto, puedes revisar sus recetas anteriores abajo.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
 
                     {/* Historial de Recetas del Paciente Seleccionado */}
                     <div className="bg-white border border-outline-light rounded-xl p-4 sm:p-5 shadow-2xs">
@@ -901,7 +1197,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                                 <span className="text-[11px] text-slate-500">
                                   {rec.num_cita
                                     ? `Cita #${rec.num_cita}${rec.fecha_cita ? ` • ${rec.fecha_cita}` : ''}`
-                                    : 'Consulta directa'}
+                                    : 'Consulta médica'}
                                 </span>
                               </div>
                               <p className="text-xs text-slate-800">
@@ -934,9 +1230,9 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                 ) : (
                   <div className="col-span-12 lg:col-span-8 bg-white border border-outline-light rounded-xl p-8 sm:p-12 shadow-2xs flex flex-col items-center justify-center text-center text-slate-400">
                     <span className="material-symbols-outlined text-4xl mb-3 text-slate-300">medical_information</span>
-                    <h2 className="text-lg font-bold text-slate-600">Selecciona un paciente</h2>
+                    <h2 className="text-lg font-bold text-slate-600">Selecciona una cita o paciente</h2>
                     <p className="text-xs mt-1 max-w-sm">
-                      Elige una cita en espera o un paciente del directorio para registrar su diagnóstico y emitir una receta médica en la base de datos.
+                      Elige una cita en sala para iniciar consulta y emitir recetas médicas, o selecciona un paciente del directorio para revisar su historial.
                     </p>
                   </div>
                 )}
@@ -959,7 +1255,6 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
             className="w-full max-w-lg bg-white border border-[#8DB9E4]/70 rounded-2xl shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Cabecera azul #8DB9E4 de éxito */}
             <div className="bg-[#8DB9E4] text-slate-900 px-6 py-5 flex items-center gap-3.5">
               <div className="w-11 h-11 rounded-full bg-white/45 text-slate-900 flex items-center justify-center shrink-0">
                 <span className="material-symbols-outlined text-[28px]">check_circle</span>
@@ -969,12 +1264,11 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                   ¡Receta emitida exitosamente!
                 </h2>
                 <p className="text-xs text-slate-800 mt-0.5">
-                  Guardada correctamente en la base de datos y vinculada al paciente.
+                  Guardada correctamente en la base de datos y consulta finalizada.
                 </p>
               </div>
             </div>
 
-            {/* Resumen guardado en BD */}
             <div className="p-6 flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-3 bg-slate-50 border border-outline-light rounded-xl p-3.5 text-xs">
                 <div>

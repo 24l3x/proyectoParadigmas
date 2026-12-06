@@ -1,11 +1,10 @@
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
-from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.sql import text
 import models, schemas
 from database import engine, get_db
 from email_service import ServicioCorreo
@@ -32,6 +31,22 @@ def login(req: schemas.LoginRequest, db: Session = Depends(get_db)):
         rol_normalizado = "secretaria"
     elif rol_normalizado in ("doctor", "medico", "médico"):
         rol_normalizado = "doctor"
+
+    num_paciente = None
+    num_empleado = None
+
+    # Consulta segura por tabla secundaria para evitar KeyError en cargas diferidas
+    # cuando un usuario en public.usuario no tiene registro en paciente/empleado
+    paciente_tbl = models.Paciente.__table__
+    empleado_tbl = models.Empleado.__table__
+
+    num_paciente = db.execute(
+        select(paciente_tbl.c.num_paciente).where(paciente_tbl.c.id_usuario == user.id_usuario)
+    ).scalar_one_or_none()
+
+    num_empleado = db.execute(
+        select(empleado_tbl.c.num_empleado).where(empleado_tbl.c.id_usuario == user.id_usuario)
+    ).scalar_one_or_none()
         
     return {
         "mensaje": "Éxito", 
@@ -39,8 +54,8 @@ def login(req: schemas.LoginRequest, db: Session = Depends(get_db)):
         "nombre": user.nombre,
         "apellidos": user.apellidos,
         "id_usuario": str(user.id_usuario),
-        "num_paciente": getattr(user, 'num_paciente', None),
-        "num_empleado": getattr(user, 'num_empleado', None)
+        "num_paciente": num_paciente,
+        "num_empleado": num_empleado,
     }
 
 
@@ -105,18 +120,12 @@ def listar_pacientes(db: Session = Depends(get_db)):
     )
     resultado = []
     for p in pacientes:
-        id_exp = p.expedientes[0].id_expediente if p.expedientes else None
-        resultado.append(
-            schemas.PacienteListItem(
-                id_usuario=p.id_usuario,
-                num_paciente=p.num_paciente,
-                nombre=p.nombre,
-                apellidos=p.apellidos,
-                correo=p.correo,
-                estado_clinico=p.estado_clinico,
-                id_expediente=id_exp,
-            )
+        expediente_principal = (
+            min(p.expedientes, key=lambda e: e.id_expediente)
+            if p.expedientes
+            else None
         )
+        resultado.append(_construir_resumen_paciente(p, expediente=expediente_principal))
     return resultado
 
 
@@ -124,7 +133,8 @@ def listar_pacientes(db: Session = Depends(get_db)):
 def buscar_paciente(criterio: str, db: Session = Depends(get_db)):
     asistente = models.Asistente()
     paciente = asistente.buscarPaciente(db, criterio)
-    if not paciente:        raise HTTPException(status_code=404, detail=f"No se encontró el paciente '{criterio}' en la base de datos.")
+    if not paciente:
+        raise HTTPException(status_code=404, detail=f"No se encontró el paciente '{criterio}' en la base de datos.")
     return {
         "id_usuario": str(paciente.id_usuario),
         "num_paciente": paciente.num_paciente,
@@ -170,6 +180,7 @@ def obtener_historial_paciente(identificador: str, db: Session = Depends(get_db)
             consultas = (
                 db.query(models.Consulta)
                 .filter(models.Consulta.num_cita.in_(nums_citas))
+                .order_by(models.Consulta.id_consulta.asc())
                 .all()
             )
             consultas_por_cita = {con.num_cita: con for con in consultas}
@@ -177,7 +188,7 @@ def obtener_historial_paciente(identificador: str, db: Session = Depends(get_db)
         db.rollback()
 
     estados_finalizados = {"cancelada", "atendido", "atendida", "completada"}
-    estados_en_curso = {"en sala", "en espera"}
+    estados_en_curso = {"en sala", "en espera", "en consulta"}
     citas_proximas: List[schemas.CitaHistorialResponse] = []
     citas_pasadas: List[schemas.CitaHistorialResponse] = []
 
@@ -492,7 +503,17 @@ def actualizar_estado_cita(
 @app.put("/api/citas/{num_cita}/checkin", response_model=schemas.CitaResponse)
 def checkin_cita(num_cita: int, req: schemas.CheckInRequest, db: Session = Depends(get_db)):
     asistente = db.query(models.Asistente).filter(models.Asistente.id_usuario == req.id_usuario).first()
-    
+
+    if not asistente and str(req.id_usuario) != "00000000-0000-0000-0000-000000000000":
+        usuario_tbl = models.Usuario.__table__
+        row = db.execute(
+            select(usuario_tbl.c.id_usuario, usuario_tbl.c.rol).where(
+                usuario_tbl.c.id_usuario == req.id_usuario
+            )
+        ).mappings().first()
+        if row and (row["rol"] or "").lower().strip() in ("secretaria", "asistente"):
+            asistente = models.Asistente(id_usuario=row["id_usuario"], rol=row["rol"])
+
     # Soporte para la vista Demo sin UUID real
     if not asistente and str(req.id_usuario) == "00000000-0000-0000-0000-000000000000":
         asistente = db.query(models.Asistente).first()
@@ -503,6 +524,83 @@ def checkin_cita(num_cita: int, req: schemas.CheckInRequest, db: Session = Depen
     try:
         cita_actualizada = asistente.hacerCheckIn(db, num_cita)
         return cita_actualizada
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+def _resolver_medico(db: Session, id_usuario_medico) -> Optional[models.Medico]:
+    usuario = db.query(models.Usuario).filter(
+        models.Usuario.id_usuario == id_usuario_medico
+    ).first()
+
+    if usuario and (usuario.rol or "").lower().strip() in ("doctor", "medico", "médico"):
+        if isinstance(usuario, models.Medico):
+            return usuario
+        return models.Medico(
+            id_usuario=usuario.id_usuario,
+            nombre=usuario.nombre,
+            apellidos=usuario.apellidos,
+            rol=usuario.rol,
+        )
+
+    if str(id_usuario_medico) == "00000000-0000-0000-0000-000000000000":
+        medico = (
+            db.query(models.Medico)
+            .filter(func.lower(models.Medico.rol).in_(["doctor", "medico", "médico"]))
+            .first()
+        )
+        if medico:
+            return medico
+        usuario_doc = (
+            db.query(models.Usuario)
+            .filter(func.lower(models.Usuario.rol).in_(["doctor", "medico", "médico"]))
+            .first()
+        )
+        if usuario_doc:
+            return models.Medico(
+                id_usuario=usuario_doc.id_usuario,
+                nombre=usuario_doc.nombre,
+                apellidos=usuario_doc.apellidos,
+                rol=usuario_doc.rol,
+            )
+
+    return None
+
+
+@app.put("/api/citas/{num_cita}/iniciar-consulta", response_model=schemas.CitaResponse)
+def iniciar_consulta_cita(
+    num_cita: int,
+    req: schemas.ConsultaAccionRequest,
+    db: Session = Depends(get_db),
+):
+    medico = _resolver_medico(db, req.id_usuario_medico)
+    if not medico:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo un médico autorizado puede iniciar consultas.",
+        )
+
+    try:
+        return medico.iniciarConsulta(db, num_cita)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.put("/api/citas/{num_cita}/finalizar-consulta", response_model=schemas.CitaResponse)
+def finalizar_consulta_cita(
+    num_cita: int,
+    req: schemas.ConsultaAccionRequest,
+    db: Session = Depends(get_db),
+):
+    medico = _resolver_medico(db, req.id_usuario_medico)
+    if not medico:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo un médico autorizado puede finalizar consultas.",
+        )
+
+    try:
+        return medico.finalizarConsulta(db, num_cita)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -585,34 +683,21 @@ def listar_recetas(
 
 @app.post("/api/recetas", response_model=schemas.RecetaResponse)
 def crear_receta(req: schemas.RecetaCreate, db: Session = Depends(get_db)):
-    usuario = db.query(models.Usuario).filter(
-        models.Usuario.id_usuario == req.id_usuario_medico
-    ).first()
-
-    medico = None
-    if usuario and (usuario.rol or "").lower().strip() in ("doctor", "medico", "médico"):
-        if isinstance(usuario, models.Medico):
-            medico = usuario
-        else:
-            medico = models.Medico(
-                id_usuario=usuario.id_usuario,
-                nombre=usuario.nombre,
-                apellidos=usuario.apellidos,
-                rol=usuario.rol,
-            )
-
-    if not medico and str(req.id_usuario_medico) == "00000000-0000-0000-0000-000000000000":
-        medico = (
-            db.query(models.Medico)
-            .filter(func.lower(models.Medico.rol).in_(["doctor", "medico", "médico"]))
-            .first()
-        )
+    medico = _resolver_medico(db, req.id_usuario_medico)
 
     if not medico:
         raise HTTPException(
             status_code=403,
             detail="Solo un médico autorizado puede emitir recetas médicas.",
         )
+
+    # Extraer el nombre del médico antes de db.commit() para evitar recargas diferidas
+    # si el usuario médico no tiene fila asociada en la tabla empleado
+    nombre_medico_str = (
+        f"Dr. {medico.nombre} {medico.apellidos}".strip()
+        if medico.nombre
+        else None
+    )
 
     try:
         consulta = medico.recetarTratamiento(
@@ -637,7 +722,6 @@ def crear_receta(req: schemas.RecetaCreate, db: Session = Depends(get_db)):
         .first()
     )
 
-    nombre_medico_str = f"Dr. {medico.nombre} {medico.apellidos}".strip() if medico.nombre else None
     paciente = consulta_completa.expediente_obj.paciente_obj if consulta_completa.expediente_obj else None
     nombre_pac = f"{paciente.nombre} {paciente.apellidos}".strip() if paciente else req.num_paciente
 

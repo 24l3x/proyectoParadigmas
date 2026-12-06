@@ -467,9 +467,25 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
               ) : (
                 citasHistorial.map((cita) => {
                   const horasRestantes = calcularHorasRestantes(cita.fecha, cita.hora, ahora);
-                  const estaCancelada = (cita.estado || '').toLowerCase() === 'cancelada';
+                  const estadoNorm = (cita.estado || '').trim().toLowerCase();
+                  const estaCancelada = estadoNorm === 'cancelada';
+                  const bloqueadaCancelacion = [
+                    'cancelada',
+                    'atendido',
+                    'atendida',
+                    'completada',
+                    'en sala',
+                    'en consulta',
+                  ].includes(estadoNorm);
                   const yaPaso = horasRestantes < 0;
-                  const puedeCancelar = !estaCancelada && horasRestantes >= 48;
+                  const puedeCancelar = !bloqueadaCancelacion && horasRestantes >= 48;
+                  const claseBadge = estaCancelada
+                    ? 'bg-red-50 text-red-700 border-red-200'
+                    : estadoNorm === 'en consulta'
+                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                    : estadoNorm === 'pendiente' || estadoNorm === 'en espera'
+                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
                   return (
                     <div
@@ -502,15 +518,11 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                       </div>
 
                       <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 pt-3 sm:pt-0 border-t sm:border-t-0 border-outline-light/60 shrink-0">
-                        <span className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-full border ${
-                          estaCancelada
-                            ? 'bg-red-50 text-red-700 border-red-200'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        }`}>
+                        <span className={`px-2.5 py-1 text-[10px] font-bold uppercase rounded-full border ${claseBadge}`}>
                           {cita.estado}
                         </span>
 
-                        {!estaCancelada && !yaPaso && (
+                        {!bloqueadaCancelacion && !yaPaso && (
                           puedeCancelar ? (
                             <button
                               onClick={() => handleCancelar(cita)}
@@ -647,9 +659,15 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                   </button>
                 </div>
                 {pacienteEncontrado && (
-                  <p className="mt-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-3 py-1.5">
-                    Paciente encontrado: <strong>{pacienteEncontrado.num_paciente}</strong> — {pacienteEncontrado.nombre} {pacienteEncontrado.apellidos}
-                  </p>
+                  pacienteEncontrado.activo === false ? (
+                    <p className="mt-2 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                      Paciente <strong>{pacienteEncontrado.num_paciente}</strong> ({pacienteEncontrado.nombre} {pacienteEncontrado.apellidos}) se encuentra <strong>Dado de alta / archivado</strong>. No es posible agendarle nuevas citas.
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-3 py-1.5">
+                      Paciente encontrado: <strong>{pacienteEncontrado.num_paciente}</strong> — {pacienteEncontrado.nombre} {pacienteEncontrado.apellidos}
+                    </p>
+                  )
                 )}
               </div>
             )}

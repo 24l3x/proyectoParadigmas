@@ -26,6 +26,37 @@ const obtenerIniciales = (nombre) => {
   return (partes[0][0] + partes[1][0]).toUpperCase();
 };
 
+const esEstadoBloqueadoCancelacion = (estado) =>
+  ['cancelada', 'atendido', 'atendida', 'completada', 'en sala', 'en consulta'].includes(
+    (estado || '').trim().toLowerCase()
+  );
+
+const obtenerEstiloBadgeEstado = (estado) => {
+  const norm = (estado || '').trim().toLowerCase();
+  if (norm === 'atendido' || norm === 'atendida' || norm === 'completada') {
+    return 'bg-teal-50 text-teal-700';
+  }
+  if (norm === 'cancelada') {
+    return 'bg-red-50 text-red-700';
+  }
+  if (norm === 'en consulta') {
+    return 'bg-sky-50 text-sky-700';
+  }
+  if (norm === 'en sala') {
+    return 'bg-emerald-50 text-emerald-700';
+  }
+  return 'bg-amber-50 text-amber-700';
+};
+
+const obtenerEtiquetaBotonCheckIn = (estado) => {
+  const norm = (estado || '').trim().toLowerCase();
+  if (norm === 'en sala') return 'Paciente en Sala';
+  if (norm === 'en consulta') return 'En Consulta';
+  if (norm === 'atendido' || norm === 'atendida' || norm === 'completada') return 'Cita Atendida';
+  if (norm === 'cancelada') return 'Cita Cancelada';
+  return 'Check-In (Llegada)';
+};
+
 const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpediente }) => {
   const [ahora, setAhora] = useState(() => new Date());
   const [citas, setCitas] = useState([]);
@@ -134,15 +165,19 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
   });
 
   const totalCitas = citas.length;
-  const pendientesCount = citas.filter((c) => (c.estado || '').toLowerCase() === 'pendiente' || (c.estado || '').toLowerCase() === 'en espera').length;
-  const atendidasCount = citas.filter((c) => (c.estado || '').toLowerCase() === 'atendido').length;
+  const pendientesCount = citas.filter((c) =>
+    ['pendiente', 'en espera', 'en sala', 'en consulta'].includes((c.estado || '').trim().toLowerCase())
+  ).length;
+  const atendidasCount = citas.filter((c) =>
+    ['atendido', 'atendida', 'completada'].includes((c.estado || '').trim().toLowerCase())
+  ).length;
 
   const horasCitaSel = citaSeleccionada
     ? calcularHorasRestantes(citaSeleccionada.fecha, citaSeleccionada.hora, ahora)
     : 0;
-  const selCancelable = citaSeleccionada &&
-    (citaSeleccionada.estado || '').toLowerCase() !== 'cancelada' &&
-    (citaSeleccionada.estado || '').toLowerCase() !== 'atendido' &&
+  const selCancelable =
+    citaSeleccionada &&
+    !esEstadoBloqueadoCancelacion(citaSeleccionada.estado) &&
     horasCitaSel >= 48;
 
   return (
@@ -208,7 +243,7 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
 
         <div className="bg-white border border-outline-light rounded-xl p-4 flex items-center justify-between shadow-2xs">
           <div>
-            <span className="text-xs font-medium text-on-surface-muted">Pendientes / En Espera</span>
+            <span className="text-xs font-medium text-on-surface-muted">Activas / En Curso</span>
             <p className="font-headline text-2xl font-bold text-amber-600 mt-1">{pendientesCount}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600">
@@ -239,10 +274,7 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
               citas.map((cita) => {
                 const seleccionada = citaSeleccionada?.num_cita === cita.num_cita;
                 const hrs = calcularHorasRestantes(cita.fecha, cita.hora, ahora);
-                const cancelada = (cita.estado || '').toLowerCase() === 'cancelada';
-                const atendido = (cita.estado || '').toLowerCase() === 'atendido';
-                const completada = (cita.estado || '').toLowerCase() === 'completada';
-                const bloqueada = cancelada || atendido || completada;
+                const bloqueada = esEstadoBloqueadoCancelacion(cita.estado);
                 const puedeCancelar = !bloqueada && hrs >= 48;
 
                 return (
@@ -267,13 +299,7 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
                           </span>
                         </div>
                       </div>
-                      <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0 ${
-                        atendido || completada
-                          ? 'bg-teal-50 text-teal-700'
-                          : cancelada
-                          ? 'bg-red-50 text-red-700'
-                          : 'bg-amber-50 text-amber-700'
-                      }`}>
+                      <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0 ${obtenerEstiloBadgeEstado(cita.estado)}`}>
                         {cita.estado}
                       </span>
                     </div>
@@ -324,10 +350,7 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
                   citas.map((cita) => {
                     const seleccionada = citaSeleccionada?.num_cita === cita.num_cita;
                     const hrs = calcularHorasRestantes(cita.fecha, cita.hora, ahora);
-                    const cancelada = (cita.estado || '').toLowerCase() === 'cancelada';
-                    const atendido = (cita.estado || '').toLowerCase() === 'atendido';
-                    const completada = (cita.estado || '').toLowerCase() === 'completada';
-                    const bloqueada = cancelada || atendido || completada;
+                    const bloqueada = esEstadoBloqueadoCancelacion(cita.estado);
                     const puedeCancelar = !bloqueada && hrs >= 48;
 
                     return (
@@ -362,13 +385,7 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
                           <span className="block text-[11px] text-on-surface-muted">{cita.num_empleado_medico}</span>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                            atendido || completada
-                              ? 'bg-teal-50 text-teal-700'
-                              : cancelada
-                              ? 'bg-red-50 text-red-700'
-                              : 'bg-amber-50 text-amber-700'
-                          }`}>
+                          <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium ${obtenerEstiloBadgeEstado(cita.estado)}`}>
                             {cita.estado}
                           </span>
                         </td>
@@ -430,11 +447,11 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
                 <div className="flex flex-col sm:flex-row gap-2">
                   <button
                     onClick={() => manejarCheckIn(citaSeleccionada)}
-                    disabled={(citaSeleccionada.estado || '').toLowerCase() !== 'pendiente'}
+                    disabled={(citaSeleccionada.estado || '').trim().toLowerCase() !== 'pendiente'}
                     className="flex-1 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed"
                     type="button"
                   >
-                    {(citaSeleccionada.estado || '').toLowerCase() === 'en sala' ? 'Paciente en Sala' : 'Check-In (Llegada)'}
+                    {obtenerEtiquetaBotonCheckIn(citaSeleccionada.estado)}
                   </button>
                   <button
                     onClick={() => manejarCancelarCita(citaSeleccionada)}

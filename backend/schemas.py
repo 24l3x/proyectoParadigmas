@@ -49,6 +49,10 @@ class CheckInRequest(BaseModel):
     id_usuario: UUID
 
 
+class ConsultaAccionRequest(BaseModel):
+    id_usuario_medico: UUID
+
+
 class PacienteCreate(BaseModel):
     nombre: str
     apellidos: str
@@ -158,7 +162,7 @@ class TratamientoResponse(BaseModel):
 class RecetaCreate(BaseModel):
     id_usuario_medico: UUID
     num_paciente: str
-    num_cita: Optional[int] = None
+    num_cita: int
     sintomas_diagnostico: str
     mot_alta: Optional[str] = None
     tratamientos: List[TratamientoInput]

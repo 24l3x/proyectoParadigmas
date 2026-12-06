@@ -58,16 +58,27 @@ class Usuario(Base):
 
     @classmethod
     def iniciarSesion(cls, db: Session, correo_input: str, contrasena_input: str):
-        user = db.query(cls).filter(cls.correo == correo_input).first()
+        correo_limpio = (correo_input or "").strip()
+        user = db.query(cls).filter(func.lower(cls.correo) == correo_limpio.lower()).first()
         if not user:
             row = db.execute(
-                text("SELECT id_usuario, nombre, apellidos, contrasena, rol, estado, correo FROM usuario WHERE correo = :correo"),
-                {"correo": correo_input}
+                text("SELECT id_usuario, nombre, apellidos, contrasena, rol, estado, correo FROM usuario WHERE lower(correo) = lower(:correo)"),
+                {"correo": correo_limpio}
             ).mappings().first()
             if row and row["contrasena"] == contrasena_input:
                 rol_str = (row["rol"] or "").lower().strip()
                 if rol_str in ("secretaria", "asistente"):
                     return Asistente(
+                        id_usuario=row["id_usuario"],
+                        nombre=row["nombre"],
+                        apellidos=row["apellidos"],
+                        contrasena=row["contrasena"],
+                        rol=row["rol"],
+                        estado=row["estado"],
+                        correo=row["correo"]
+                    )
+                if rol_str in ("doctor", "medico", "médico"):
+                    return Medico(
                         id_usuario=row["id_usuario"],
                         nombre=row["nombre"],
                         apellidos=row["apellidos"],
@@ -103,6 +114,8 @@ class Paciente(Usuario):
     }
 
     def agendarCita(self, db: Session, fecha, hora, num_medico):
+        if not self.activo:
+            raise ValueError("No se puede agendar cita: el paciente se encuentra dado de alta / archivado.")
         nueva_cita = Cita(
             fecha=fecha,
             hora=hora,
@@ -128,6 +141,14 @@ class Paciente(Usuario):
     def darDeAlta(self, db: Session, motivo: str = None):
         if not self.activo:
             raise ValueError("El paciente ya se encuentra dado de alta / archivado.")
+        cita_en_consulta = db.query(Cita).filter(
+            Cita.num_paciente == self.num_paciente,
+            func.lower(Cita.estado) == "en consulta",
+        ).first()
+        if cita_en_consulta:
+            raise ValueError(
+                f"No se puede dar de alta al paciente mientras la cita #{cita_en_consulta.num_cita} está 'En consulta'."
+            )
         self.estado = "Dado de alta"
         motivo_limpio = (motivo or "").strip()
         self.estado_clinico = f"Dado de alta — {motivo_limpio}" if motivo_limpio else "Dado de alta"
@@ -160,6 +181,39 @@ class Medico(Empleado):
 
     citas_atendidas = relationship("Cita", foreign_keys="[Cita.num_empleado_medico]", back_populates="medico_obj")
 
+    def iniciarConsulta(self, db: Session, num_cita: int):
+        cita = db.query(Cita).filter(Cita.num_cita == num_cita).first()
+        if not cita:
+            raise ValueError("Cita no encontrada.")
+        estado_norm = (cita.estado or "").strip().lower()
+        if estado_norm == "pendiente":
+            raise ValueError(
+                "El paciente aún no ha realizado Check-In en recepción (estado actual: Pendiente)."
+            )
+        if estado_norm == "en consulta":
+            raise ValueError("Esta cita ya se encuentra en consulta.")
+        if estado_norm != "en sala":
+            raise ValueError(
+                f"Solo se puede iniciar consulta a citas en estado 'En sala' (estado actual: {cita.estado})."
+            )
+        cita.estado = "En consulta"
+        db.commit()
+        db.refresh(cita)
+        return cita
+
+    def finalizarConsulta(self, db: Session, num_cita: int):
+        cita = db.query(Cita).filter(Cita.num_cita == num_cita).first()
+        if not cita:
+            raise ValueError("Cita no encontrada.")
+        if (cita.estado or "").strip().lower() != "en consulta":
+            raise ValueError(
+                "Solo se pueden finalizar citas que se encuentren en estado 'En consulta'."
+            )
+        cita.estado = "Atendido"
+        db.commit()
+        db.refresh(cita)
+        return cita
+
     def recetarTratamiento(
         self,
         db: Session,
@@ -175,6 +229,10 @@ class Medico(Empleado):
 
         if not num_pac_limpio:
             raise ValueError("Debes seleccionar un paciente para emitir la receta.")
+        if num_cita is None:
+            raise ValueError(
+                "Solo se pueden emitir recetas médicas durante una consulta activa."
+            )
         if not diagnostico_limpio:
             raise ValueError("El diagnóstico y notas clínicas son obligatorios.")
         if not tratamientos or len(tratamientos) == 0:
@@ -186,13 +244,15 @@ class Medico(Empleado):
         if not paciente:
             raise ValueError(f"No se encontró el paciente '{num_pac_limpio}' en la base de datos.")
 
-        cita = None
-        if num_cita is not None:
-            cita = db.query(Cita).filter(Cita.num_cita == num_cita).first()
-            if not cita:
-                raise ValueError(f"No se encontró la cita #{num_cita} en la base de datos.")
-            if (cita.num_paciente or "").strip().lower() != paciente.num_paciente.lower():
-                raise ValueError("La cita seleccionada no corresponde al paciente indicado.")
+        cita = db.query(Cita).filter(Cita.num_cita == num_cita).first()
+        if not cita:
+            raise ValueError(f"No se encontró la cita #{num_cita} en la base de datos.")
+        if (cita.num_paciente or "").strip().lower() != paciente.num_paciente.lower():
+            raise ValueError("La cita seleccionada no corresponde al paciente indicado.")
+        if (cita.estado or "").strip().lower() != "en consulta":
+            raise ValueError(
+                "Solo se pueden emitir recetas médicas cuando la cita está 'En consulta'. Inicia la consulta primero."
+            )
 
         expediente = db.query(Expediente).filter(
             Expediente.num_paciente == paciente.num_paciente
@@ -337,6 +397,10 @@ class Asistente(Empleado):
         paciente = self.buscarPaciente(db, num_paciente_ingresado)
         if not paciente:
             return None
+        if not paciente.activo:
+            raise ValueError(
+                f"No se puede agendar cita: el paciente '{paciente.num_paciente}' se encuentra dado de alta / archivado."
+            )
 
         nueva_cita = Cita(
             fecha=fecha,
@@ -475,7 +539,14 @@ class Cita(Base):
         return self.horasRestantes() >= 2.0
 
     def puedeCancelarse(self) -> bool:
-        if (self.estado or "").lower() in ("cancelada", "atendido", "completada"):
+        if (self.estado or "").strip().lower() in (
+            "cancelada",
+            "atendido",
+            "atendida",
+            "completada",
+            "en sala",
+            "en consulta",
+        ):
             return False
         return self.horasRestantes() >= 48.0
 
@@ -527,8 +598,6 @@ class Expediente(Base):
     __tablename__ = 'expediente'
     id_expediente = Column(Integer, primary_key=True, autoincrement=True)
     num_paciente = Column(String, ForeignKey('paciente.num_paciente'))
-
-    fecha_creacion = Column(Date)
     fecha_creacion = Column(Date, server_default=func.current_date())
 
     paciente_obj = relationship("Paciente", foreign_keys=[num_paciente], back_populates="expedientes")
@@ -538,11 +607,6 @@ class Expediente(Base):
 class Consulta(Base):
     __tablename__ = 'consulta'
     id_consulta = Column(Integer, primary_key=True, autoincrement=True)
-
-    num_cita = Column(Integer, ForeignKey('cita.num_cita'))
-    id_expediente = Column(Integer, ForeignKey('expediente.id_expediente'))
-    sintomas_diagnostico = Column(String)
-    mot_alta = Column(String)
     num_cita = Column(Integer, ForeignKey('cita.num_cita'), nullable=True)
     id_expediente = Column(Integer, ForeignKey('expediente.id_expediente'))
     sintomas_diagnostico = Column(String)

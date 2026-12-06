@@ -16,6 +16,7 @@ const DashboardSecretaria = ({ usuario, onCambiarVista, onLogout }) => {
 
   const manejarSeleccionarPaciente = (paciente) => {
     setPacienteSeleccionado(paciente);
+    setPestañaActiva('buscar-pacientes');
     setTimeout(() => {
       expedienteRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
@@ -35,12 +36,13 @@ const DashboardSecretaria = ({ usuario, onCambiarVista, onLogout }) => {
 
   return (
     <div className="bg-slate-50/50 font-body text-on-surface antialiased text-sm min-h-screen overflow-x-hidden">
-      <SidebarHospital 
-        pestañaActiva={pestañaActiva} 
-        setPestañaActiva={setPestañaActiva} 
+      <SidebarHospital
+        pestañaActiva={pestañaActiva}
+        setPestañaActiva={setPestañaActiva}
         onLogout={onLogout}
         menuAbierto={menuAbierto}
         onCerrarMenu={() => setMenuAbierto(false)}
+        mostrarBuscadorPacientes={true}
         mostrarRegistroPaciente={true}
       />
       <div className="lg:pl-56 min-w-0">
@@ -57,16 +59,33 @@ const DashboardSecretaria = ({ usuario, onCambiarVista, onLogout }) => {
               usuario={usuario}
               onVolver={() => setPestañaActiva('citas')}
             />
-          ) : (
+          ) : pestañaActiva === 'buscar-pacientes' ? (
             <div className="flex flex-col gap-6">
-              {/* Buscador prominente en la parte superior del dashboard del asistente */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-headline text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
+                    Pacientes y Expedientes
+                  </h1>
+                  <p className="text-xs text-on-surface-muted mt-0.5">
+                    Busca pacientes por nombre completo o ID, consulta su historial de citas y gestiona su alta o archivo.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPestañaActiva('citas')}
+                  className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+                  <span>Volver a Citas</span>
+                </button>
+              </div>
+
               <BuscadorPacientes
                 pacienteSeleccionado={pacienteSeleccionado}
                 onSeleccionarPaciente={manejarSeleccionarPaciente}
                 pacientesActualizados={pacientesActualizados}
               />
 
-              {/* Vista detallada de expediente e historial del paciente seleccionado */}
               {pacienteSeleccionado && (
                 <div ref={expedienteRef} className="scroll-mt-20">
                   <ExpedientePaciente
@@ -79,14 +98,14 @@ const DashboardSecretaria = ({ usuario, onCambiarVista, onLogout }) => {
                   />
                 </div>
               )}
-
-              <CitasDelDia
-                onCambiarVista={onCambiarVista}
-                usuario={usuario}
-                onRegistrarPaciente={() => setPestañaActiva('registrar-paciente')}
-                onVerExpediente={manejarSeleccionarPaciente}
-              />
             </div>
+          ) : (
+            <CitasDelDia
+              onCambiarVista={onCambiarVista}
+              usuario={usuario}
+              onRegistrarPaciente={() => setPestañaActiva('registrar-paciente')}
+              onVerExpediente={manejarSeleccionarPaciente}
+            />
           )}
         </main>
       </div>

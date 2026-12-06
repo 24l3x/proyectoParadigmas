@@ -1,11 +1,10 @@
-import React from 'react';
-
 const SidebarHospital = ({
   pestañaActiva,
   setPestañaActiva,
   onLogout,
   menuAbierto = false,
   onCerrarMenu,
+  mostrarBuscadorPacientes = false,
   mostrarRegistroPaciente = false,
   mostrarRecetas = false,
   etiquetaCitas = 'Citas del Día',
@@ -61,6 +60,20 @@ const SidebarHospital = ({
                 <span className="material-symbols-outlined text-[20px]">today</span>
                 <span className="text-[13px]">{etiquetaCitas}</span>
               </button>
+              {mostrarBuscadorPacientes && (
+                <button
+                  type="button"
+                  onClick={() => seleccionarPestaña('buscar-pacientes')}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                    pestañaActiva === 'buscar-pacientes'
+                      ? 'bg-teal-50/80 text-primary font-semibold'
+                      : 'text-on-surface-variant hover:text-on-surface hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[20px]">person_search</span>
+                  <span className="text-[13px]">Buscar Pacientes</span>
+                </button>
+              )}
               {mostrarRecetas && (
                 <button
                   type="button"
