@@ -3,9 +3,11 @@ from datetime import date, time
 from typing import List, Optional
 from uuid import UUID
 
+
 class LoginRequest(BaseModel):
     correo: str
     contrasena: str
+
 
 class CitaBase(BaseModel):
     fecha: date
@@ -14,16 +16,20 @@ class CitaBase(BaseModel):
     num_empleado_medico: Optional[str] = None
     creada_por_usuario: Optional[UUID] = None
 
+
 class CitaCreate(CitaBase):
     num_paciente: str
     num_empleado_medico: str
     creada_por_usuario: UUID
 
+
 class CancelarCitaRequest(BaseModel):
     mot_cancelacion: Optional[str] = "Cancelada por el usuario"
 
+
 class EstadoCitaRequest(BaseModel):
     estado: str
+
 
 class CitaResponse(CitaBase):
     num_cita: int
@@ -37,7 +43,8 @@ class CitaResponse(CitaBase):
     class Config:
         orm_mode = True
         from_attributes = True
-        
+
+
 class CheckInRequest(BaseModel):
     id_usuario: UUID
 
@@ -71,7 +78,6 @@ class CambiarContrasenaRequest(BaseModel):
     nueva_contrasena: str
 
 
-class PacienteResumenResponse(BaseModel):
 class PacienteListItem(BaseModel):
     id_usuario: UUID
     num_paciente: str
@@ -85,13 +91,14 @@ class PacienteListItem(BaseModel):
     id_expediente: Optional[int] = None
     fecha_creacion_expediente: Optional[date] = None
     mensaje: Optional[str] = None
-    correo: Optional[str] = None
-    estado_clinico: Optional[str] = None
-    id_expediente: Optional[int] = None
 
     class Config:
         orm_mode = True
         from_attributes = True
+
+
+class PacienteResumenResponse(PacienteListItem):
+    pass
 
 
 class CitaHistorialResponse(BaseModel):
@@ -121,6 +128,7 @@ class PacienteHistorialResponse(BaseModel):
 class AltaPacienteRequest(BaseModel):
     motivo: Optional[str] = None
     id_usuario_asistente: Optional[UUID] = None
+
 
 class MedicamentoResponse(BaseModel):
     id_medicamento: int
