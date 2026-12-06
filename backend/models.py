@@ -527,25 +527,22 @@ class Expediente(Base):
     __tablename__ = 'expediente'
     id_expediente = Column(Integer, primary_key=True, autoincrement=True)
     num_paciente = Column(String, ForeignKey('paciente.num_paciente'))
-<<<<<<< Updated upstream
+
     fecha_creacion = Column(Date)
-=======
     fecha_creacion = Column(Date, server_default=func.current_date())
 
     paciente_obj = relationship("Paciente", foreign_keys=[num_paciente], back_populates="expedientes")
     consultas = relationship("Consulta", back_populates="expediente_obj")
->>>>>>> Stashed changes
 
 
 class Consulta(Base):
     __tablename__ = 'consulta'
     id_consulta = Column(Integer, primary_key=True, autoincrement=True)
-<<<<<<< Updated upstream
+
     num_cita = Column(Integer, ForeignKey('cita.num_cita'))
     id_expediente = Column(Integer, ForeignKey('expediente.id_expediente'))
     sintomas_diagnostico = Column(String)
     mot_alta = Column(String)
-=======
     num_cita = Column(Integer, ForeignKey('cita.num_cita'), nullable=True)
     id_expediente = Column(Integer, ForeignKey('expediente.id_expediente'))
     sintomas_diagnostico = Column(String)
@@ -573,4 +570,4 @@ class Tratamiento(Base):
 
     consulta_obj = relationship("Consulta", foreign_keys=[id_consulta], back_populates="tratamientos")
     medicamento_obj = relationship("Medicamento", foreign_keys=[id_medicamento])
->>>>>>> Stashed changes
+

@@ -1,13 +1,11 @@
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-<<<<<<< Updated upstream
+
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-=======
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
->>>>>>> Stashed changes
 import models, schemas
 from database import engine, get_db
 from email_service import ServicioCorreo
@@ -63,7 +61,6 @@ def cambiar_contrasena(req: schemas.CambiarContrasenaRequest, db: Session = Depe
     return {"mensaje": "Contraseña actualizada exitosamente."}
 
 
-<<<<<<< Updated upstream
 def _construir_resumen_paciente(
     paciente: models.Paciente,
     expediente: Optional[models.Expediente] = None,
@@ -97,7 +94,7 @@ def buscar_pacientes_lista(
     asistente = models.Asistente()
     pacientes = asistente.buscarPacientes(db, criterio, limite=limite)
     return [_construir_resumen_paciente(p) for p in pacientes]
-=======
+
 @app.get("/api/pacientes", response_model=List[schemas.PacienteListItem])
 def listar_pacientes(db: Session = Depends(get_db)):
     pacientes = (
@@ -121,15 +118,13 @@ def listar_pacientes(db: Session = Depends(get_db)):
             )
         )
     return resultado
->>>>>>> Stashed changes
 
 
 @app.get("/api/pacientes/buscar/{criterio}")
 def buscar_paciente(criterio: str, db: Session = Depends(get_db)):
     asistente = models.Asistente()
     paciente = asistente.buscarPaciente(db, criterio)
-    if not paciente:
-        raise HTTPException(status_code=404, detail=f"No se encontró el paciente '{criterio}' en la base de datos.")
+    if not paciente:        raise HTTPException(status_code=404, detail=f"No se encontró el paciente '{criterio}' en la base de datos.")
     return {
         "id_usuario": str(paciente.id_usuario),
         "num_paciente": paciente.num_paciente,

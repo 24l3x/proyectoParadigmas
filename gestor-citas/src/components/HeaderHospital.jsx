@@ -1,10 +1,7 @@
-<<<<<<< Updated upstream
 const HeaderHospital = ({ usuario, onAbrirMenu, mostrarBuscador = true }) => {
-=======
 import React from 'react';
 
 const HeaderHospital = ({ usuario, onAbrirMenu, busqueda, onBusquedaChange, placeholderBusqueda = 'Buscar paciente...' }) => {
->>>>>>> Stashed changes
   return (
     <header className="fixed top-0 left-0 lg:left-56 right-0 h-16 bg-white border-b border-outline-light z-30 px-4 lg:px-8 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5 flex-1 min-w-0">
@@ -18,7 +15,6 @@ const HeaderHospital = ({ usuario, onAbrirMenu, busqueda, onBusquedaChange, plac
             <span className="material-symbols-outlined text-[22px]">menu</span>
           </button>
         )}
-<<<<<<< Updated upstream
         {mostrarBuscador ? (
           <div className="relative flex-1 max-w-xs lg:w-80 lg:max-w-none lg:flex-none">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">search</span>
@@ -35,7 +31,6 @@ const HeaderHospital = ({ usuario, onAbrirMenu, busqueda, onBusquedaChange, plac
             </span>
           </div>
         )}
-=======
         <div className="relative flex-1 max-w-xs lg:w-80 lg:max-w-none lg:flex-none">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-[18px]">search</span>
           <input 
@@ -46,7 +41,6 @@ const HeaderHospital = ({ usuario, onAbrirMenu, busqueda, onBusquedaChange, plac
             onChange={onBusquedaChange ? (e) => onBusquedaChange(e.target.value) : undefined}
           />
         </div>
->>>>>>> Stashed changes
       </div>
       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
         <div className="hidden sm:block text-right">
