@@ -71,11 +71,16 @@ class CambiarContrasenaRequest(BaseModel):
     nueva_contrasena: str
 
 
+<<<<<<< Updated upstream
 class PacienteResumenResponse(BaseModel):
+=======
+class PacienteListItem(BaseModel):
+>>>>>>> Stashed changes
     id_usuario: UUID
     num_paciente: str
     nombre: str
     apellidos: str
+<<<<<<< Updated upstream
     nombre_completo: str
     correo: Optional[str] = None
     estado: str
@@ -84,12 +89,18 @@ class PacienteResumenResponse(BaseModel):
     id_expediente: Optional[int] = None
     fecha_creacion_expediente: Optional[date] = None
     mensaje: Optional[str] = None
+=======
+    correo: Optional[str] = None
+    estado_clinico: Optional[str] = None
+    id_expediente: Optional[int] = None
+>>>>>>> Stashed changes
 
     class Config:
         orm_mode = True
         from_attributes = True
 
 
+<<<<<<< Updated upstream
 class CitaHistorialResponse(BaseModel):
     num_cita: int
     fecha: date
@@ -117,3 +128,53 @@ class PacienteHistorialResponse(BaseModel):
 class AltaPacienteRequest(BaseModel):
     motivo: Optional[str] = None
     id_usuario_asistente: Optional[UUID] = None
+=======
+class MedicamentoResponse(BaseModel):
+    id_medicamento: int
+    nombre_farmaco: str
+
+    class Config:
+        orm_mode = True
+        from_attributes = True
+
+
+class TratamientoInput(BaseModel):
+    nombre_farmaco: str
+    dosis: str
+    frecuencia: str
+    duracion: str
+
+
+class TratamientoResponse(BaseModel):
+    id_tratamiento: int
+    id_medicamento: int
+    nombre_farmaco: str
+    dosis: Optional[str] = None
+    frecuencia: Optional[str] = None
+    duracion: Optional[str] = None
+
+
+class RecetaCreate(BaseModel):
+    id_usuario_medico: UUID
+    num_paciente: str
+    num_cita: Optional[int] = None
+    sintomas_diagnostico: str
+    mot_alta: Optional[str] = None
+    tratamientos: List[TratamientoInput]
+
+
+class RecetaResponse(BaseModel):
+    id_consulta: int
+    id_expediente: int
+    num_cita: Optional[int] = None
+    num_paciente: str
+    nombre_paciente: str
+    sintomas_diagnostico: str
+    mot_alta: Optional[str] = None
+    fecha_cita: Optional[date] = None
+    hora_cita: Optional[time] = None
+    nombre_medico: Optional[str] = None
+    cita_actualizada: bool = False
+    tratamientos: List[TratamientoResponse]
+    mensaje: Optional[str] = None
+>>>>>>> Stashed changes

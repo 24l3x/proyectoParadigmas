@@ -93,6 +93,7 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
   const [diasDisponibles] = useState(() => generarDiasDisponibles(new Date()));
 
   const [citasHistorial, setCitasHistorial] = useState([]);
+  const [recetasHistorial, setRecetasHistorial] = useState([]);
   const [cargandoCitas, setCargandoCitas] = useState(false);
 
   const [diaElegido, setDiaElegido] = useState(() => diasDisponibles[0]);
@@ -143,13 +144,21 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
       const filtro = rol === 'paciente' && usuario?.num_paciente
         ? `?num_paciente=${encodeURIComponent(usuario.num_paciente)}`
         : '';
-      const respuesta = await fetch(`/api/citas${filtro}`);
+      const peticiones = [fetch(`/api/citas${filtro}`)];
+      if (rol === 'paciente' && usuario?.num_paciente) {
+        peticiones.push(fetch(`/api/recetas?num_paciente=${encodeURIComponent(usuario.num_paciente)}`));
+      }
+      const [respuesta, respuestaRecetas] = await Promise.all(peticiones);
       if (respuesta.ok) {
         const datos = await respuesta.json();
         setCitasHistorial(datos);
       }
+      if (respuestaRecetas && respuestaRecetas.ok) {
+        const datosRecetas = await respuestaRecetas.json();
+        setRecetasHistorial(datosRecetas);
+      }
     } catch (error) {
-      console.error('Error al obtener citas del backend:', error);
+      console.error('Error al obtener datos del backend:', error);
     } finally {
       if (!silencioso) setCargandoCitas(false);
     }
@@ -520,6 +529,83 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                     </div>
                   );
                 })
+              )}
+            </div>
+
+            {/* Sección: Mis Recetas Médicas */}
+            <div className="flex flex-col gap-3.5 w-full pt-3 border-t border-outline-light/80">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-headline text-lg sm:text-xl font-bold text-on-surface tracking-tight flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-[22px]">prescriptions</span>
+                    <span>Mis Recetas Médicas</span>
+                  </h2>
+                  <p className="text-xs text-on-surface-muted mt-0.5">
+                    Tratamientos y diagnósticos emitidos por tu médico
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 bg-teal-50 text-teal-800 border border-teal-200 rounded-full text-[11px] font-bold">
+                  {recetasHistorial.length} {recetasHistorial.length === 1 ? 'receta' : 'recetas'}
+                </span>
+              </div>
+
+              {recetasHistorial.length === 0 ? (
+                <div className="bg-white border border-outline-light rounded-xl p-7 text-center text-slate-500 text-xs">
+                  Aún no tienes recetas médicas registradas en tu expediente.
+                </div>
+              ) : (
+                recetasHistorial.map((receta) => (
+                  <div
+                    key={receta.id_consulta}
+                    className="bg-white border border-outline-light rounded-xl p-4 sm:p-5 shadow-2xs flex flex-col gap-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-light/70 pb-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-mono font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded">
+                          Receta #{receta.id_consulta}
+                        </span>
+                        <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                          Expediente #{receta.id_expediente}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500">
+                        {receta.num_cita
+                          ? `Cita #${receta.num_cita}${receta.fecha_cita ? ` • ${formatearFechaLegible(receta.fecha_cita)}` : ''}`
+                          : 'Consulta médica'}
+                        {receta.nombre_medico ? ` • ${receta.nombre_medico}` : ''}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Diagnóstico</span>
+                      <p className="text-xs text-slate-800 mt-0.5 whitespace-pre-line">{receta.sintomas_diagnostico}</p>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Tratamiento Indicado</span>
+                      {(receta.tratamientos || []).map((t) => (
+                        <div
+                          key={t.id_tratamiento}
+                          className="bg-teal-50/40 border border-teal-200/70 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="material-symbols-outlined text-primary text-[16px]">medication</span>
+                            <strong className="text-slate-900">{t.nombre_farmaco}</strong>
+                          </div>
+                          <span className="text-[11px] text-teal-900 font-medium">
+                            {t.dosis} • {t.frecuencia} • {t.duracion}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {receta.mot_alta && (
+                      <div className="bg-slate-50 border border-outline-light/70 rounded-lg px-3 py-2 text-xs text-slate-600">
+                        <strong className="text-slate-700">Indicaciones:</strong> {receta.mot_alta}
+                      </div>
+                    )}
+                  </div>
+                ))
               )}
             </div>
           </div>

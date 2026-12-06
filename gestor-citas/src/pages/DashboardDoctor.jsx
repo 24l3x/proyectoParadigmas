@@ -1,34 +1,329 @@
-import React, { useState } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import SidebarHospital from '../components/SidebarHospital';
 import HeaderHospital from '../components/HeaderHospital';
 import CalendarioSemanal from '../components/CalendarioSemanal';
 
-const pacientesIniciales = [
-  { id: 1, paciente: 'Elena Rostova', hora: '09:30 AM', motivo: 'Dolor de pecho y seguimiento preventivo.', estado: 'Esperando en sala' },
-  { id: 2, paciente: 'Carlos Mendoza', hora: '10:15 AM', motivo: 'Lectura de estudios de laboratorio (Glucosa alta).', estado: 'Próximo' },
-  { id: 3, paciente: 'Sofía Vargas', hora: '11:00 AM', motivo: 'Revisión general.', estado: 'Próximo' }
-];
+const crearFilaTratamiento = () => ({
+  nombre_farmaco: '',
+  dosis: '',
+  frecuencia: '',
+  duracion: '',
+});
+
+const formatearHora12 = (hora24) => {
+  if (!hora24) return '';
+  if (String(hora24).includes('AM') || String(hora24).includes('PM')) return hora24;
+  const partes = String(hora24).split(':');
+  let h = parseInt(partes[0], 10);
+  const m = partes[1] || '00';
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${String(h).padStart(2, '0')}:${m} ${ampm}`;
+};
+
+const obtenerIniciales = (nombre) => {
+  if (!nombre) return 'PA';
+  const partes = nombre.trim().split(/\s+/);
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return (partes[0][0] + partes[1][0]).toUpperCase();
+};
 
 const DashboardDoctor = ({ usuario, onLogout }) => {
   const [pestañaActiva, setPestañaActiva] = useState('citas');
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const [pacientes, setPacientes] = useState(pacientesIniciales);
-  const [pacienteActual, setPacienteActual] = useState(pacientesIniciales[0]);
-  const [diagnostico, setDiagnostico] = useState('');
-  const [receta, setReceta] = useState('');
+  const [busqueda, setBusqueda] = useState('');
 
-  const handleEmitirReceta = () => {
-    if (!pacienteActual) return;
-    
-    alert(`Receta emitida para ${pacienteActual.paciente}. Consulta finalizada.`);
-    
-    // Simulación de BD: Quitamos al paciente de la lista de espera
-    const nuevaLista = pacientes.filter(p => p.id !== pacienteActual.id);
-    setPacientes(nuevaLista);
-    setPacienteActual(nuevaLista.length > 0 ? nuevaLista[0] : null);
-    setDiagnostico('');
-    setReceta('');
+  // Datos sincronizados con la BD
+  const [citas, setCitas] = useState([]);
+  const [pacientes, setPacientes] = useState([]);
+  const [medicamentos, setMedicamentos] = useState([]);
+  const [recetas, setRecetas] = useState([]);
+  const [cargandoDatos, setCargandoDatos] = useState(false);
+
+  // Navegación del panel izquierdo ('espera' | 'pacientes')
+  const [modoLista, setModoLista] = useState('espera');
+  const [soloMisCitas, setSoloMisCitas] = useState(false);
+  const inicializadoRef = useRef(false);
+
+  // Paciente / cita seleccionada para recetar
+  const [citaSeleccionada, setCitaSeleccionada] = useState(null);
+  const [pacienteSeleccionado, setPacienteSeleccionado] = useState(null);
+
+  // Formulario de receta
+  const [diagnostico, setDiagnostico] = useState('');
+  const [motAlta, setMotAlta] = useState('');
+  const [tratamientos, setTratamientos] = useState([crearFilaTratamiento()]);
+  const [guardandoReceta, setGuardandoReceta] = useState(false);
+  const [errorFormulario, setErrorFormulario] = useState('');
+
+  // Modal emergente de confirmación
+  const [alertaRecetaExitosa, setAlertaRecetaExitosa] = useState(null);
+
+  const cargarDatosBackend = useCallback(async (silencioso = false) => {
+    if (!silencioso) setCargandoDatos(true);
+    try {
+      const [resCitas, resPacientes, resMedicamentos, resRecetas] = await Promise.all([
+        fetch('/api/citas'),
+        fetch('/api/pacientes'),
+        fetch('/api/medicamentos'),
+        fetch('/api/recetas'),
+      ]);
+
+      const citasData = resCitas.ok ? await resCitas.json() : [];
+      const pacientesData = resPacientes.ok ? await resPacientes.json() : [];
+      const medicamentosData = resMedicamentos.ok ? await resMedicamentos.json() : [];
+      const recetasData = resRecetas.ok ? await resRecetas.json() : [];
+
+      setCitas(citasData);
+      setPacientes(pacientesData);
+      setMedicamentos(medicamentosData);
+      setRecetas(recetasData);
+
+      // Selección inicial automática para que el doctor pueda empezar de inmediato
+      if (!inicializadoRef.current) {
+        inicializadoRef.current = true;
+        const activas = citasData
+          .filter((c) => ['en sala', 'pendiente', 'en espera'].includes((c.estado || '').toLowerCase()))
+          .sort((a, b) => {
+            const pa = (a.estado || '').toLowerCase() === 'en sala' ? 0 : 1;
+            const pb = (b.estado || '').toLowerCase() === 'en sala' ? 0 : 1;
+            return pa - pb;
+          });
+
+        if (activas.length > 0) {
+          const primeraCita = activas[0];
+          const pacObj = pacientesData.find((p) => p.num_paciente === primeraCita.num_paciente) || null;
+          setModoLista('espera');
+          setCitaSeleccionada(primeraCita);
+          setPacienteSeleccionado(
+            pacObj || {
+              num_paciente: primeraCita.num_paciente,
+              nombre: primeraCita.nombre_paciente || primeraCita.num_paciente,
+              apellidos: '',
+              estado_clinico: 'En consulta',
+              id_expediente: null,
+            }
+          );
+        } else if (pacientesData.length > 0) {
+          setModoLista('pacientes');
+          setCitaSeleccionada(null);
+          setPacienteSeleccionado(pacientesData[0]);
+        }
+      } else {
+        // Mantener actualizado id_expediente si se creó al guardar una receta
+        setPacienteSeleccionado((prev) => {
+          if (!prev) return prev;
+          const actualizado = pacientesData.find((p) => p.num_paciente === prev.num_paciente);
+          return actualizado || prev;
+        });
+      }
+    } catch (error) {
+      console.error('Error al cargar datos del consultorio:', error);
+    } finally {
+      if (!silencioso) setCargandoDatos(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const inicial = setTimeout(() => {
+      cargarDatosBackend(false);
+    }, 0);
+    const intervalo = setInterval(() => {
+      cargarDatosBackend(true);
+    }, 10000);
+    return () => {
+      clearTimeout(inicial);
+      clearInterval(intervalo);
+    };
+  }, [cargarDatosBackend]);
+
+  const numEmpleadoUsuario = usuario?.num_empleado;
+
+  const citasEnEspera = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase();
+    return citas
+      .filter((c) => {
+        const estado = (c.estado || '').toLowerCase();
+        if (!['en sala', 'pendiente', 'en espera'].includes(estado)) return false;
+        if (soloMisCitas && numEmpleadoUsuario) {
+          if ((c.num_empleado_medico || '').toLowerCase() !== numEmpleadoUsuario.toLowerCase()) {
+            return false;
+          }
+        }
+        if (termino) {
+          const texto = `${c.nombre_paciente || ''} ${c.num_paciente || ''} #${c.num_cita}`.toLowerCase();
+          return texto.includes(termino);
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const pa = (a.estado || '').toLowerCase() === 'en sala' ? 0 : 1;
+        const pb = (b.estado || '').toLowerCase() === 'en sala' ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        return `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`);
+      });
+  }, [citas, soloMisCitas, numEmpleadoUsuario, busqueda]);
+
+  const pacientesFiltrados = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase();
+    if (!termino) return pacientes;
+    return pacientes.filter((p) => {
+      const texto = `${p.nombre} ${p.apellidos} ${p.num_paciente} ${p.correo || ''}`.toLowerCase();
+      return texto.includes(termino);
+    });
+  }, [pacientes, busqueda]);
+
+  const recetasPacienteActual = useMemo(() => {
+    if (!pacienteSeleccionado?.num_paciente) return [];
+    return recetas.filter(
+      (r) => (r.num_paciente || '').toLowerCase() === pacienteSeleccionado.num_paciente.toLowerCase()
+    );
+  }, [recetas, pacienteSeleccionado]);
+
+  const recetasFiltradasHistorial = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase();
+    if (!termino) return recetas;
+    return recetas.filter((r) => {
+      const meds = (r.tratamientos || []).map((t) => t.nombre_farmaco).join(' ');
+      const texto = `${r.nombre_paciente} ${r.num_paciente} ${r.sintomas_diagnostico} ${meds} #${r.id_consulta}`.toLowerCase();
+      return texto.includes(termino);
+    });
+  }, [recetas, busqueda]);
+
+  const seleccionarCita = (cita) => {
+    setCitaSeleccionada(cita);
+    const pacObj = pacientes.find((p) => p.num_paciente === cita.num_paciente);
+    setPacienteSeleccionado(
+      pacObj || {
+        num_paciente: cita.num_paciente,
+        nombre: cita.nombre_paciente || cita.num_paciente,
+        apellidos: '',
+        estado_clinico: 'En consulta',
+        id_expediente: null,
+      }
+    );
+    setErrorFormulario('');
   };
+
+  const seleccionarPacienteDirecto = (paciente) => {
+    setPacienteSeleccionado(paciente);
+    // Si ese paciente tiene una cita en sala o pendiente, vincularla opcionalmente solo si se elige en la pestaña de citas
+    setCitaSeleccionada(null);
+    setErrorFormulario('');
+  };
+
+  const actualizarTratamiento = (indice, campo, valor) => {
+    setTratamientos((prev) =>
+      prev.map((item, idx) => (idx === indice ? { ...item, [campo]: valor } : item))
+    );
+  };
+
+  const agregarFilaTratamiento = () => {
+    setTratamientos((prev) => [...prev, crearFilaTratamiento()]);
+  };
+
+  const eliminarFilaTratamiento = (indice) => {
+    setTratamientos((prev) => (prev.length > 1 ? prev.filter((_, idx) => idx !== indice) : prev));
+  };
+
+  const limpiarFormulario = () => {
+    setDiagnostico('');
+    setMotAlta('');
+    setTratamientos([crearFilaTratamiento()]);
+    setErrorFormulario('');
+  };
+
+  const handleEmitirReceta = async (e) => {
+    e.preventDefault();
+    setErrorFormulario('');
+
+    if (!pacienteSeleccionado?.num_paciente) {
+      setErrorFormulario('Selecciona un paciente antes de emitir la receta.');
+      return;
+    }
+
+    if (!diagnostico.trim()) {
+      setErrorFormulario('Por favor ingresa el diagnóstico y las notas clínicas del paciente.');
+      return;
+    }
+
+    const tratamientosValidos = tratamientos.filter(
+      (t) =>
+        t.nombre_farmaco.trim() ||
+        t.dosis.trim() ||
+        t.frecuencia.trim() ||
+        t.duracion.trim()
+    );
+
+    if (tratamientosValidos.length === 0) {
+      setErrorFormulario('Agrega al menos un medicamento con su dosis, frecuencia y duración.');
+      return;
+    }
+
+    for (let i = 0; i < tratamientosValidos.length; i++) {
+      const t = tratamientosValidos[i];
+      if (!t.nombre_farmaco.trim() || !t.dosis.trim() || !t.frecuencia.trim() || !t.duracion.trim()) {
+        setErrorFormulario(
+          `Completa todos los campos (medicamento, dosis, frecuencia y duración) en el medicamento #${i + 1}.`
+        );
+        return;
+      }
+    }
+
+    setGuardandoReceta(true);
+    try {
+      const res = await fetch('/api/recetas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id_usuario_medico: usuario?.id || '00000000-0000-0000-0000-000000000000',
+          num_paciente: pacienteSeleccionado.num_paciente,
+          num_cita: citaSeleccionada ? citaSeleccionada.num_cita : null,
+          sintomas_diagnostico: diagnostico.trim(),
+          mot_alta: motAlta.trim() || null,
+          tratamientos: tratamientosValidos.map((t) => ({
+            nombre_farmaco: t.nombre_farmaco.trim(),
+            dosis: t.dosis.trim(),
+            frecuencia: t.frecuencia.trim(),
+            duracion: t.duracion.trim(),
+          })),
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setErrorFormulario(
+          typeof data.detail === 'string'
+            ? data.detail
+            : 'No se pudo guardar la receta en la base de datos.'
+        );
+        return;
+      }
+
+      // Mostrar alerta emergente de éxito
+      setAlertaRecetaExitosa(data);
+      limpiarFormulario();
+
+      // Si atendimos una cita, deseleccionarla porque ya pasó a "Atendido"
+      if (citaSeleccionada) {
+        setCitaSeleccionada(null);
+      }
+
+      // Refrescar citas, pacientes (expediente), medicamentos y recetas desde la BD
+      await cargarDatosBackend(true);
+    } catch (error) {
+      console.error('Error al emitir receta:', error);
+      setErrorFormulario('Error de conexión con el servidor. Verifica que el Backend esté encendido.');
+    } finally {
+      setGuardandoReceta(false);
+    }
+  };
+
+  const nombreCompletoDoctor = [usuario?.nombre, usuario?.apellidos].filter(Boolean).join(' ') || 'Médico';
+  const nombreCompletoPaciente = pacienteSeleccionado
+    ? [pacienteSeleccionado.nombre, pacienteSeleccionado.apellidos].filter(Boolean).join(' ')
+    : '';
 
   return (
     <div className="bg-slate-50/50 font-body text-on-surface antialiased text-sm min-h-screen flex overflow-x-hidden">
@@ -38,57 +333,310 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
         onLogout={onLogout}
         menuAbierto={menuAbierto}
         onCerrarMenu={() => setMenuAbierto(false)}
+        mostrarRecetas={true}
+        etiquetaCitas="Consultorio"
       />
-      
+
       <div className="lg:pl-56 w-full min-w-0 flex flex-col">
-        <HeaderHospital usuario={usuario} onAbrirMenu={() => setMenuAbierto(true)} />
+        <HeaderHospital
+          usuario={usuario}
+          onAbrirMenu={() => setMenuAbierto(true)}
+          busqueda={busqueda}
+          onBusquedaChange={setBusqueda}
+          placeholderBusqueda={
+            pestañaActiva === 'recetas'
+              ? 'Buscar receta por paciente, fármaco o folio...'
+              : 'Buscar paciente por nombre o ID...'
+          }
+        />
 
         <main className="w-full pt-20 px-4 pb-8 lg:pt-24 lg:px-8 max-w-6xl mx-auto flex-1">
           {pestañaActiva === 'calendario' ? (
             <CalendarioSemanal />
+          ) : pestañaActiva === 'recetas' ? (
+            /* VISTA: HISTORIAL GLOBAL DE RECETAS EN BD */
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-headline text-xl sm:text-2xl font-bold tracking-tight">
+                    Historial de Recetas Médicas
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Recetas emitidas y guardadas en la base de datos ({recetasFiltradasHistorial.length} registros)
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => cargarDatosBackend(false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">refresh</span>
+                    <span>{cargandoDatos ? 'Sincronizando...' : 'Actualizar BD'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPestañaActiva('citas')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-hover shadow-xs transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">add</span>
+                    <span>Nueva Receta</span>
+                  </button>
+                </div>
+              </div>
+
+              {recetasFiltradasHistorial.length === 0 ? (
+                <div className="bg-white border border-outline-light rounded-xl p-10 text-center text-slate-500">
+                  <span className="material-symbols-outlined text-4xl text-slate-300 mb-2">prescriptions</span>
+                  <p className="text-sm font-semibold text-slate-600">No hay recetas registradas todavía</p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Emite una receta desde el Consultorio para que aparezca guardada aquí.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3.5">
+                  {recetasFiltradasHistorial.map((receta) => (
+                    <div
+                      key={receta.id_consulta}
+                      className="bg-white border border-outline-light rounded-xl p-4 sm:p-5 shadow-2xs flex flex-col gap-3.5"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-outline-light/70 pb-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 flex items-center justify-center font-bold text-xs shrink-0">
+                            {obtenerIniciales(receta.nombre_paciente)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="font-bold text-sm text-slate-900">{receta.nombre_paciente}</h3>
+                              <span className="text-[11px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                                {receta.num_paciente}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              Expediente #{receta.id_expediente}
+                              {receta.num_cita
+                                ? ` • Cita #${receta.num_cita}${receta.fecha_cita ? ` (${receta.fecha_cita} ${formatearHora12(receta.hora_cita)})` : ''}`
+                                : ' • Consulta directa'}
+                              {receta.nombre_medico ? ` • ${receta.nombre_medico}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 bg-teal-50 text-teal-700 border border-teal-200 rounded-full text-[11px] font-bold font-mono shrink-0">
+                          Receta #{receta.id_consulta}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                        <div className="md:col-span-5 flex flex-col gap-2">
+                          <div>
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                              Diagnóstico y Notas Clínicas
+                            </span>
+                            <p className="text-xs text-slate-800 mt-0.5 whitespace-pre-line">
+                              {receta.sintomas_diagnostico}
+                            </p>
+                          </div>
+                          {receta.mot_alta && (
+                            <div>
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                                Indicaciones / Alta
+                              </span>
+                              <p className="text-xs text-slate-600 mt-0.5 whitespace-pre-line">{receta.mot_alta}</p>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="md:col-span-7">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1.5">
+                            Medicamentos Recetados ({receta.tratamientos?.length || 0})
+                          </span>
+                          <div className="flex flex-col gap-2">
+                            {(receta.tratamientos || []).map((t) => (
+                              <div
+                                key={t.id_tratamiento}
+                                className="bg-teal-50/40 border border-teal-200/70 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="material-symbols-outlined text-primary text-[16px] shrink-0">
+                                    medication
+                                  </span>
+                                  <span className="font-bold text-xs text-slate-900">{t.nombre_farmaco}</span>
+                                </div>
+                                <span className="text-[11px] text-teal-900 font-medium">
+                                  {t.dosis} • {t.frecuencia} • {t.duracion}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           ) : (
+            /* VISTA PRINCIPAL: CONSULTORIO MÉDICO Y EMISIÓN DE RECETAS */
             <>
-              <div className="mb-5 sm:mb-6">
-                <h1 className="font-headline text-xl sm:text-2xl font-bold tracking-tight">Consultorio Médico</h1>
-                <p className="text-xs text-slate-500 mt-1">Dr. {usuario?.nombre} • Gestiona tus consultas y emite recetas médicas.</p>
+              <div className="mb-5 sm:mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-headline text-xl sm:text-2xl font-bold tracking-tight">
+                    Consultorio Médico
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Dr. {nombreCompletoDoctor}
+                    {usuario?.num_empleado ? ` (${usuario.num_empleado})` : ''} • Emite recetas médicas y guárdalas directamente en el expediente del paciente.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => cargarDatosBackend(false)}
+                  className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">refresh</span>
+                  <span>{cargandoDatos ? 'Sincronizando...' : 'Sincronizar BD'}</span>
+                </button>
               </div>
 
               <div className="grid grid-cols-12 gap-5 lg:gap-6 items-start">
-                
-                {/* Lista de pacientes con diseño de Tarjetas Separadas */}
+                {/* Columna Izquierda: Citas en Espera y Directorio de Pacientes (BD) */}
                 <div className="col-span-12 lg:col-span-4 bg-white border border-outline-light rounded-xl overflow-hidden shadow-2xs flex flex-col">
-                  <div className="bg-slate-50 border-b border-outline-light p-4">
-                    <span className="font-bold text-xs uppercase text-slate-500">Pacientes en Espera</span>
+                  {/* Selector de Modo */}
+                  <div className="bg-slate-50 border-b border-outline-light p-2.5 flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setModoLista('espera')}
+                      className={`flex-1 py-2 px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                        modoLista === 'espera'
+                          ? 'bg-primary text-white shadow-xs'
+                          : 'bg-white text-slate-600 border border-outline-light hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[15px]">schedule</span>
+                      <span>En Espera ({citasEnEspera.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModoLista('pacientes')}
+                      className={`flex-1 py-2 px-2.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                        modoLista === 'pacientes'
+                          ? 'bg-primary text-white shadow-xs'
+                          : 'bg-white text-slate-600 border border-outline-light hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[15px]">group</span>
+                      <span>Pacientes ({pacientesFiltrados.length})</span>
+                    </button>
                   </div>
-                  
-                  {/* Contenedor corregido: En lugar de divide-y, usamos gap para separar las tarjetas */}
-                  <div className="flex flex-col gap-2 p-3 bg-slate-50/30">
-                    {pacientes.length === 0 ? (
+
+                  {modoLista === 'espera' && usuario?.num_empleado && (
+                    <div className="px-3 pt-2.5 pb-1 flex items-center justify-between bg-slate-50/40 border-b border-outline-light/60">
+                      <span className="text-[11px] font-medium text-slate-500">Filtro de citas:</span>
+                      <button
+                        type="button"
+                        onClick={() => setSoloMisCitas((prev) => !prev)}
+                        className="text-[11px] font-semibold text-primary hover:underline"
+                      >
+                        {soloMisCitas ? 'Viendo solo mis citas' : 'Viendo todas las citas'}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Lista */}
+                  <div className="flex flex-col gap-2 p-3 bg-slate-50/30 max-h-[540px] overflow-y-auto">
+                    {modoLista === 'espera' ? (
+                      citasEnEspera.length === 0 ? (
+                        <div className="p-6 text-center text-slate-500 flex flex-col items-center gap-2">
+                          <span className="material-symbols-outlined text-3xl text-slate-300">event_available</span>
+                          <p className="text-xs font-semibold text-slate-600">
+                            No hay citas en espera por el momento.
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            Puedes seleccionar cualquier paciente registrado para emitir una receta directa.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setModoLista('pacientes')}
+                            className="mt-1 px-3 py-1.5 bg-teal-50 border border-teal-200 text-primary rounded-lg text-xs font-semibold hover:bg-teal-100/70 transition-colors"
+                          >
+                            Ver lista de pacientes ({pacientes.length})
+                          </button>
+                        </div>
+                      ) : (
+                        citasEnEspera.map((cita) => {
+                          const activo = citaSeleccionada?.num_cita === cita.num_cita;
+                          const enSala = (cita.estado || '').toLowerCase() === 'en sala';
+                          return (
+                            <div
+                              key={cita.num_cita}
+                              onClick={() => seleccionarCita(cita)}
+                              className={`p-3.5 rounded-lg cursor-pointer transition-all border ${
+                                activo
+                                  ? 'bg-teal-50/70 border-primary shadow-sm ring-1 ring-primary/20'
+                                  : 'bg-white border-outline-light hover:border-slate-300 shadow-2xs'
+                              }`}
+                            >
+                              <div className="flex justify-between items-start gap-2 mb-1">
+                                <h3 className={`font-bold text-sm truncate ${activo ? 'text-teal-900' : 'text-slate-800'}`}>
+                                  {cita.nombre_paciente || cita.num_paciente}
+                                </h3>
+                                <span className="text-xs font-bold text-primary shrink-0">
+                                  {formatearHora12(cita.hora)}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 font-mono mb-2">
+                                {cita.num_paciente} • Cita #{cita.num_cita} • {cita.fecha}
+                              </p>
+                              <span
+                                className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${
+                                  enSala
+                                    ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                                    : 'text-amber-700 bg-amber-50 border-amber-200'
+                                }`}
+                              >
+                                {cita.estado}
+                              </span>
+                            </div>
+                          );
+                        })
+                      )
+                    ) : pacientesFiltrados.length === 0 ? (
                       <div className="p-6 text-center text-slate-500 text-xs font-medium">
-                        No hay más pacientes por hoy.
+                        No se encontraron pacientes con ese criterio.
                       </div>
                     ) : (
-                      pacientes.map((paciente) => {
-                        const activo = pacienteActual?.id === paciente.id;
+                      pacientesFiltrados.map((pac) => {
+                        const activo =
+                          !citaSeleccionada && pacienteSeleccionado?.num_paciente === pac.num_paciente;
+                        const totalRecetasPac = recetas.filter(
+                          (r) => (r.num_paciente || '').toLowerCase() === pac.num_paciente.toLowerCase()
+                        ).length;
                         return (
-                          <div 
-                            key={paciente.id} 
-                            onClick={() => setPacienteActual(paciente)}
+                          <div
+                            key={pac.num_paciente}
+                            onClick={() => seleccionarPacienteDirecto(pac)}
                             className={`p-3.5 rounded-lg cursor-pointer transition-all border ${
-                              activo 
-                                ? 'bg-teal-50/60 border-primary shadow-sm ring-1 ring-primary/20' 
+                              activo
+                                ? 'bg-teal-50/70 border-primary shadow-sm ring-1 ring-primary/20'
                                 : 'bg-white border-outline-light hover:border-slate-300 shadow-2xs'
                             }`}
                           >
-                            <div className="flex justify-between items-start mb-1.5">
-                              <h3 className={`font-bold text-sm ${activo ? 'text-teal-900' : 'text-slate-800'}`}>
-                                {paciente.paciente}
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <h3 className={`font-bold text-sm truncate ${activo ? 'text-teal-900' : 'text-slate-800'}`}>
+                                {pac.nombre} {pac.apellidos}
                               </h3>
-                              <span className="text-xs font-bold text-primary">{paciente.hora}</span>
+                              <span className="text-[11px] font-mono font-bold text-primary shrink-0">
+                                {pac.num_paciente}
+                              </span>
                             </div>
-                            <span className="text-[11px] font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-100">
-                              {paciente.estado}
-                            </span>
+                            <div className="flex items-center justify-between gap-2 mt-1.5">
+                              <span className="text-[11px] text-slate-500 truncate">
+                                {pac.id_expediente ? `Exp. #${pac.id_expediente}` : 'Sin expediente aún'}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                                {totalRecetasPac} {totalRecetasPac === 1 ? 'receta' : 'recetas'}
+                              </span>
+                            </div>
                           </div>
                         );
                       })
@@ -96,65 +644,300 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                   </div>
                 </div>
 
-                {/* Área de Trabajo Médico */}
-                {pacienteActual ? (
-                  <div className="col-span-12 lg:col-span-8 bg-white border border-outline-light rounded-xl p-4 sm:p-6 shadow-2xs">
-                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 border-b border-outline-light pb-4 mb-4">
-                      <div className="min-w-0">
-                        <h2 className="text-lg sm:text-xl font-bold text-slate-900">{pacienteActual.paciente}</h2>
-                        <p className="text-xs text-slate-500 mt-1">Motivo: {pacienteActual.motivo}</p>
-                      </div>
-                      <span className="self-start sm:self-auto px-3 py-1 bg-slate-100 text-slate-600 font-mono text-xs rounded border shrink-0">
-                        Expediente #{pacienteActual.id}
-                      </span>
-                    </div>
+                {/* Columna Derecha: Área de Trabajo Médico y Formulario de Receta */}
+                {pacienteSeleccionado ? (
+                  <div className="col-span-12 lg:col-span-8 flex flex-col gap-5">
+                    <form
+                      onSubmit={handleEmitirReceta}
+                      className="bg-white border border-outline-light rounded-xl p-4 sm:p-6 shadow-2xs flex flex-col gap-5"
+                    >
+                      {/* Encabezado del Paciente Seleccionado */}
+                      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 border-b border-outline-light pb-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 flex items-center justify-center font-bold text-sm shrink-0">
+                            {obtenerIniciales(nombreCompletoPaciente)}
+                          </div>
+                          <div className="min-w-0">
+                            <h2 className="text-lg sm:text-xl font-bold text-slate-900 truncate">
+                              {nombreCompletoPaciente}
+                            </h2>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5 text-xs text-slate-500">
+                              <span className="font-mono font-semibold text-primary">
+                                {pacienteSeleccionado.num_paciente}
+                              </span>
+                              <span>•</span>
+                              <span>Estado: {pacienteSeleccionado.estado_clinico || 'Estable'}</span>
+                              {citaSeleccionada && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-emerald-700 font-semibold">
+                                    Cita #{citaSeleccionada.num_cita} ({citaSeleccionada.fecha}{' '}
+                                    {formatearHora12(citaSeleccionada.hora)})
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
 
-                    <div className="flex flex-col gap-5">
+                        <span className="self-start sm:self-auto px-3 py-1 bg-slate-100 text-slate-700 font-mono text-xs rounded-lg border border-outline-light shrink-0">
+                          {pacienteSeleccionado.id_expediente
+                            ? `Expediente #${pacienteSeleccionado.id_expediente}`
+                            : 'Expediente automático'}
+                        </span>
+                      </div>
+
+                      {citaSeleccionada && (
+                        <div className="bg-teal-50/60 border border-teal-200 rounded-lg px-3.5 py-2.5 text-xs text-teal-900 flex items-center gap-2">
+                          <span className="material-symbols-outlined text-[18px] text-primary shrink-0">info</span>
+                          <span>
+                            Estás atendiendo la <strong>Cita #{citaSeleccionada.num_cita}</strong>. Al emitir la receta se guardará en la base de datos y la cita cambiará a estado <strong>Atendido</strong>.
+                          </span>
+                        </div>
+                      )}
+
+                      {/* 1. Diagnóstico y Notas Clínicas */}
                       <div>
                         <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2 mb-2">
-                          <span className="material-symbols-outlined text-[16px]">monitor_heart</span> Diagnóstico y Notas Clínicas
+                          <span className="material-symbols-outlined text-[16px] text-primary">monitor_heart</span>
+                          Diagnóstico y Notas Clínicas *
                         </label>
-                        <textarea 
-                          rows="3" 
-                          placeholder="Escribe la valoración del paciente, síntomas y diagnóstico..."
+                        <textarea
+                          rows="3"
+                          required
+                          placeholder="Escribe la valoración del paciente, síntomas observados y diagnóstico médico..."
                           value={diagnostico}
                           onChange={(e) => setDiagnostico(e.target.value)}
                           className="w-full p-3 bg-slate-50 border border-outline-light rounded-lg text-sm focus:bg-white focus:border-primary focus:outline-none resize-none"
-                        ></textarea>
+                        />
                       </div>
 
+                      {/* 2. Medicamentos y Tratamiento */}
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2">
+                            <span className="material-symbols-outlined text-[16px] text-primary">prescriptions</span>
+                            Medicamentos / Tratamiento *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={agregarFilaTratamiento}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-teal-50 border border-teal-200 text-primary rounded-lg text-xs font-bold hover:bg-teal-100/70 transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">add</span>
+                            <span>Agregar medicamento</span>
+                          </button>
+                        </div>
+
+                        <datalist id="catalogo-medicamentos">
+                          {medicamentos.map((m) => (
+                            <option key={m.id_medicamento} value={m.nombre_farmaco} />
+                          ))}
+                        </datalist>
+
+                        <div className="flex flex-col gap-3">
+                          {tratamientos.map((item, idx) => (
+                            <div
+                              key={idx}
+                              className="bg-teal-50/30 border border-teal-200/80 rounded-xl p-3.5 flex flex-col gap-3"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold uppercase text-teal-800">
+                                  Medicamento #{idx + 1}
+                                </span>
+                                {tratamientos.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => eliminarFilaTratamiento(idx)}
+                                    className="text-red-600 hover:bg-red-50 px-2 py-0.5 rounded text-xs font-semibold flex items-center gap-1 transition-colors"
+                                  >
+                                    <span className="material-symbols-outlined text-[15px]">delete</span>
+                                    <span>Quitar</span>
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="sm:col-span-2">
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Nombre del fármaco
+                                  </label>
+                                  <input
+                                    type="text"
+                                    list="catalogo-medicamentos"
+                                    required
+                                    placeholder="Ej. Paracetamol 500mg, Ibuprofeno 400mg, Amoxicilina 500mg..."
+                                    value={item.nombre_farmaco}
+                                    onChange={(e) => actualizarTratamiento(idx, 'nombre_farmaco', e.target.value)}
+                                    className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Dosis
+                                  </label>
+                                  <input
+                                    type="text"
+                                    required
+                                    placeholder="Ej. 1 tableta (500 mg)"
+                                    value={item.dosis}
+                                    onChange={(e) => actualizarTratamiento(idx, 'dosis', e.target.value)}
+                                    className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Frecuencia
+                                  </label>
+                                  <input
+                                    type="text"
+                                    required
+                                    placeholder="Ej. Cada 8 horas"
+                                    value={item.frecuencia}
+                                    onChange={(e) => actualizarTratamiento(idx, 'frecuencia', e.target.value)}
+                                    className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
+                                  />
+                                </div>
+
+                                <div className="sm:col-span-2">
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Duración
+                                  </label>
+                                  <input
+                                    type="text"
+                                    required
+                                    placeholder="Ej. Durante 5 días"
+                                    value={item.duracion}
+                                    onChange={(e) => actualizarTratamiento(idx, 'duracion', e.target.value)}
+                                    className="w-full px-3 py-2 bg-white border border-outline-light rounded-lg text-xs focus:border-primary focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* 3. Indicaciones Adicionales / Motivo de Alta */}
                       <div>
                         <label className="text-xs font-bold uppercase text-slate-500 flex items-center gap-2 mb-2">
-                          <span className="material-symbols-outlined text-[16px]">prescriptions</span> Receta Médica / Tratamiento
+                          <span className="material-symbols-outlined text-[16px] text-primary">clinical_notes</span>
+                          Indicaciones Adicionales / Motivo de Alta (Opcional)
                         </label>
-                        <textarea 
-                          rows="3" 
-                          placeholder="Ej. Paracetamol 500mg cada 8 horas por 5 días..."
-                          value={receta}
-                          onChange={(e) => setReceta(e.target.value)}
-                          className="w-full p-3 bg-teal-50/30 border border-teal-200 rounded-lg text-sm focus:bg-white focus:border-primary focus:outline-none resize-none"
-                        ></textarea>
+                        <input
+                          type="text"
+                          placeholder="Ej. Reposo relativo, abundante hidratación y revisión en 7 días..."
+                          value={motAlta}
+                          onChange={(e) => setMotAlta(e.target.value)}
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-outline-light rounded-lg text-xs focus:bg-white focus:border-primary focus:outline-none"
+                        />
                       </div>
 
-                      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-outline-light mt-2">
-                        <button className="w-full sm:w-auto px-4 py-2.5 sm:py-2 border border-outline-light text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors">
-                          Guardar Borrador
+                      {errorFormulario && (
+                        <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-3.5 py-2.5 text-xs font-medium flex items-start gap-2">
+                          <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">error</span>
+                          <span>{errorFormulario}</span>
+                        </div>
+                      )}
+
+                      <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 pt-4 border-t border-outline-light">
+                        <button
+                          type="button"
+                          onClick={limpiarFormulario}
+                          disabled={guardandoReceta}
+                          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 border border-outline-light text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors"
+                        >
+                          Limpiar
                         </button>
-                        <button 
-                          className="w-full sm:w-auto px-4 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary-hover shadow-xs flex items-center justify-center gap-1.5 transition-colors"
-                          onClick={handleEmitirReceta}
+                        <button
+                          type="submit"
+                          disabled={guardandoReceta}
+                          className="w-full sm:w-auto px-5 py-2.5 sm:py-2 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary-hover shadow-xs flex items-center justify-center gap-1.5 transition-colors disabled:bg-slate-400 disabled:cursor-not-allowed"
                         >
                           <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                          Emitir Receta y Finalizar
+                          <span>
+                            {guardandoReceta
+                              ? 'Guardando receta en BD...'
+                              : citaSeleccionada
+                              ? 'Emitir Receta y Finalizar Cita'
+                              : 'Emitir Receta y Guardar'}
+                          </span>
                         </button>
                       </div>
+                    </form>
+
+                    {/* Historial de Recetas del Paciente Seleccionado */}
+                    <div className="bg-white border border-outline-light rounded-xl p-4 sm:p-5 shadow-2xs">
+                      <div className="flex items-center justify-between gap-2 border-b border-outline-light pb-3 mb-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="material-symbols-outlined text-primary text-[18px]">history</span>
+                          <h3 className="font-headline font-bold text-sm text-on-surface">
+                            Recetas Guardadas de {nombreCompletoPaciente}
+                          </h3>
+                        </div>
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                          {recetasPacienteActual.length}{' '}
+                          {recetasPacienteActual.length === 1 ? 'receta' : 'recetas'}
+                        </span>
+                      </div>
+
+                      {recetasPacienteActual.length === 0 ? (
+                        <p className="text-xs text-slate-400 text-center py-4">
+                          Este paciente aún no tiene recetas registradas en la base de datos.
+                        </p>
+                      ) : (
+                        <div className="flex flex-col gap-3">
+                          {recetasPacienteActual.map((rec) => (
+                            <div
+                              key={rec.id_consulta}
+                              className="p-3.5 rounded-lg border border-outline-light bg-slate-50/60 flex flex-col gap-2"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-teal-800 font-mono">
+                                  Receta #{rec.id_consulta} • Expediente #{rec.id_expediente}
+                                </span>
+                                <span className="text-[11px] text-slate-500">
+                                  {rec.num_cita
+                                    ? `Cita #${rec.num_cita}${rec.fecha_cita ? ` • ${rec.fecha_cita}` : ''}`
+                                    : 'Consulta directa'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-800">
+                                <strong className="text-slate-600">Diagnóstico:</strong> {rec.sintomas_diagnostico}
+                              </p>
+                              <div className="flex flex-wrap gap-1.5 mt-0.5">
+                                {(rec.tratamientos || []).map((t) => (
+                                  <span
+                                    key={t.id_tratamiento}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-teal-200 text-teal-900 rounded-md text-[11px] font-medium"
+                                  >
+                                    <span className="material-symbols-outlined text-[14px] text-primary">
+                                      medication
+                                    </span>
+                                    <strong>{t.nombre_farmaco}</strong> — {t.dosis} ({t.frecuencia}, {t.duracion})
+                                  </span>
+                                ))}
+                              </div>
+                              {rec.mot_alta && (
+                                <p className="text-[11px] text-slate-600">
+                                  <strong>Indicaciones:</strong> {rec.mot_alta}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (
-                  <div className="col-span-12 lg:col-span-8 bg-slate-50 border border-outline-light rounded-xl p-8 sm:p-12 shadow-2xs flex flex-col items-center justify-center text-center text-slate-400">
-                    <span className="material-symbols-outlined text-4xl mb-3">task_alt</span>
-                    <h2 className="text-lg font-bold text-slate-600">Jornada finalizada</h2>
-                    <p className="text-xs mt-1">No tienes más pacientes en espera por el momento.</p>
+                  <div className="col-span-12 lg:col-span-8 bg-white border border-outline-light rounded-xl p-8 sm:p-12 shadow-2xs flex flex-col items-center justify-center text-center text-slate-400">
+                    <span className="material-symbols-outlined text-4xl mb-3 text-slate-300">medical_information</span>
+                    <h2 className="text-lg font-bold text-slate-600">Selecciona un paciente</h2>
+                    <p className="text-xs mt-1 max-w-sm">
+                      Elige una cita en espera o un paciente del directorio para registrar su diagnóstico y emitir una receta médica en la base de datos.
+                    </p>
                   </div>
                 )}
               </div>
@@ -162,6 +945,116 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
           )}
         </main>
       </div>
+
+      {/* ALERTA EMERGENTE (MODAL) DE RECETA EMITIDA EXITOSAMENTE */}
+      {alertaRecetaExitosa && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setAlertaRecetaExitosa(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-alerta-receta"
+        >
+          <div
+            className="w-full max-w-lg bg-white border border-[#8DB9E4]/70 rounded-2xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Cabecera azul #8DB9E4 de éxito */}
+            <div className="bg-[#8DB9E4] text-slate-900 px-6 py-5 flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-full bg-white/45 text-slate-900 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[28px]">check_circle</span>
+              </div>
+              <div className="min-w-0">
+                <h2 id="titulo-alerta-receta" className="font-headline font-bold text-base sm:text-lg leading-tight">
+                  ¡Receta emitida exitosamente!
+                </h2>
+                <p className="text-xs text-slate-800 mt-0.5">
+                  Guardada correctamente en la base de datos y vinculada al paciente.
+                </p>
+              </div>
+            </div>
+
+            {/* Resumen guardado en BD */}
+            <div className="p-6 flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-3 bg-slate-50 border border-outline-light rounded-xl p-3.5 text-xs">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Paciente</span>
+                  <span className="font-bold text-slate-900 block mt-0.5">
+                    {alertaRecetaExitosa.nombre_paciente}
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-slate-700">
+                    {alertaRecetaExitosa.num_paciente}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Folio en BD</span>
+                  <span className="font-mono font-bold text-slate-900 block mt-0.5">
+                    Receta #{alertaRecetaExitosa.id_consulta}
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500">
+                    Expediente #{alertaRecetaExitosa.id_expediente}
+                  </span>
+                </div>
+              </div>
+
+              {alertaRecetaExitosa.cita_actualizada && alertaRecetaExitosa.num_cita && (
+                <div className="bg-[#8DB9E4]/20 border border-[#8DB9E4] text-slate-900 rounded-lg px-3.5 py-2 text-xs font-semibold flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[18px]">event_available</span>
+                  <span>
+                    La Cita #{alertaRecetaExitosa.num_cita} se actualizó automáticamente a estado <strong>Atendido</strong>.
+                  </span>
+                </div>
+              )}
+
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Diagnóstico</span>
+                <p className="text-xs text-slate-800 bg-slate-50 border border-outline-light/80 rounded-lg p-3 whitespace-pre-line">
+                  {alertaRecetaExitosa.sintomas_diagnostico}
+                </p>
+              </div>
+
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1.5">
+                  Medicamentos guardados ({alertaRecetaExitosa.tratamientos?.length || 0})
+                </span>
+                <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto">
+                  {(alertaRecetaExitosa.tratamientos || []).map((t) => (
+                    <div
+                      key={t.id_tratamiento}
+                      className="flex items-center justify-between gap-2 bg-[#8DB9E4]/15 border border-[#8DB9E4]/60 rounded-lg px-3 py-2 text-xs"
+                    >
+                      <span className="font-bold text-slate-900">{t.nombre_farmaco}</span>
+                      <span className="text-[11px] text-slate-700">
+                        {t.dosis} • {t.frecuencia} • {t.duracion}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-3 border-t border-outline-light">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAlertaRecetaExitosa(null);
+                    setPestañaActiva('recetas');
+                  }}
+                  className="w-full sm:w-auto px-4 py-2.5 sm:py-2 bg-white border border-outline-light text-slate-700 rounded-lg text-xs font-bold hover:bg-slate-50 transition-colors"
+                >
+                  Ver Historial de Recetas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAlertaRecetaExitosa(null)}
+                  className="w-full sm:w-auto px-5 py-2.5 sm:py-2 bg-[#8DB9E4] text-slate-900 rounded-lg text-xs font-bold hover:bg-[#76a9dc] shadow-xs transition-colors"
+                >
+                  Aceptar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

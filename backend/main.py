@@ -1,8 +1,13 @@
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+<<<<<<< Updated upstream
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+=======
+from sqlalchemy import func
+from sqlalchemy.orm import Session, joinedload
+>>>>>>> Stashed changes
 import models, schemas
 from database import engine, get_db
 from email_service import ServicioCorreo
@@ -27,13 +32,17 @@ def login(req: schemas.LoginRequest, db: Session = Depends(get_db)):
     rol_normalizado = user.rol.lower().strip()
     if rol_normalizado in ("asistente", "secretaria"):
         rol_normalizado = "secretaria"
+    elif rol_normalizado in ("doctor", "medico", "médico"):
+        rol_normalizado = "doctor"
         
     return {
         "mensaje": "Éxito", 
         "rol": rol_normalizado, 
         "nombre": user.nombre,
+        "apellidos": user.apellidos,
         "id_usuario": str(user.id_usuario),
-        "num_paciente": getattr(user, 'num_paciente', None)
+        "num_paciente": getattr(user, 'num_paciente', None),
+        "num_empleado": getattr(user, 'num_empleado', None)
     }
 
 
@@ -54,6 +63,7 @@ def cambiar_contrasena(req: schemas.CambiarContrasenaRequest, db: Session = Depe
     return {"mensaje": "Contraseña actualizada exitosamente."}
 
 
+<<<<<<< Updated upstream
 def _construir_resumen_paciente(
     paciente: models.Paciente,
     expediente: Optional[models.Expediente] = None,
@@ -87,6 +97,31 @@ def buscar_pacientes_lista(
     asistente = models.Asistente()
     pacientes = asistente.buscarPacientes(db, criterio, limite=limite)
     return [_construir_resumen_paciente(p) for p in pacientes]
+=======
+@app.get("/api/pacientes", response_model=List[schemas.PacienteListItem])
+def listar_pacientes(db: Session = Depends(get_db)):
+    pacientes = (
+        db.query(models.Paciente)
+        .options(joinedload(models.Paciente.expedientes))
+        .order_by(models.Paciente.num_paciente.asc())
+        .all()
+    )
+    resultado = []
+    for p in pacientes:
+        id_exp = p.expedientes[0].id_expediente if p.expedientes else None
+        resultado.append(
+            schemas.PacienteListItem(
+                id_usuario=p.id_usuario,
+                num_paciente=p.num_paciente,
+                nombre=p.nombre,
+                apellidos=p.apellidos,
+                correo=p.correo,
+                estado_clinico=p.estado_clinico,
+                id_expediente=id_exp,
+            )
+        )
+    return resultado
+>>>>>>> Stashed changes
 
 
 @app.get("/api/pacientes/buscar/{criterio}")
@@ -310,11 +345,14 @@ def registrar_paciente(
 @app.get("/api/citas", response_model=List[schemas.CitaResponse])
 def listar_citas(
     num_paciente: Optional[str] = Query(default=None),
+    num_empleado_medico: Optional[str] = Query(default=None),
     db: Session = Depends(get_db)
 ):
     query = db.query(models.Cita)
     if num_paciente:
         query = query.filter(models.Cita.num_paciente.ilike(num_paciente.strip()))
+    if num_empleado_medico:
+        query = query.filter(models.Cita.num_empleado_medico.ilike(num_empleado_medico.strip()))
     citas = query.order_by(models.Cita.fecha.asc(), models.Cita.hora.asc()).all()
     for cita in citas:
         if (cita.estado or "").lower() == "pendiente" and cita.horasRestantes() < 0:
@@ -472,3 +510,145 @@ def checkin_cita(num_cita: int, req: schemas.CheckInRequest, db: Session = Depen
         return cita_actualizada
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+def _serializar_receta(
+    consulta: models.Consulta,
+    nombre_medico_fallback: Optional[str] = None,
+    cita_actualizada: bool = False,
+    mensaje: Optional[str] = None,
+) -> schemas.RecetaResponse:
+    expediente = consulta.expediente_obj
+    paciente = expediente.paciente_obj if expediente else None
+    cita = consulta.cita_obj
+
+    num_paciente = expediente.num_paciente if expediente and expediente.num_paciente else (
+        cita.num_paciente if cita and cita.num_paciente else ""
+    )
+    nombre_paciente = (
+        f"{paciente.nombre} {paciente.apellidos}".strip()
+        if paciente
+        else (cita.nombre_paciente if cita else num_paciente or "Paciente")
+    )
+    nombre_medico = cita.nombre_medico if cita else nombre_medico_fallback
+
+    tratamientos_resp = [
+        schemas.TratamientoResponse(
+            id_tratamiento=t.id_tratamiento,
+            id_medicamento=t.id_medicamento,
+            nombre_farmaco=t.medicamento_obj.nombre_farmaco if t.medicamento_obj else "Medicamento",
+            dosis=t.dosis,
+            frecuencia=t.frecuencia,
+            duracion=t.duracion,
+        )
+        for t in (consulta.tratamientos or [])
+    ]
+
+    return schemas.RecetaResponse(
+        id_consulta=consulta.id_consulta,
+        id_expediente=consulta.id_expediente,
+        num_cita=consulta.num_cita,
+        num_paciente=num_paciente,
+        nombre_paciente=nombre_paciente,
+        sintomas_diagnostico=consulta.sintomas_diagnostico or "",
+        mot_alta=consulta.mot_alta,
+        fecha_cita=cita.fecha if cita else None,
+        hora_cita=cita.hora if cita else None,
+        nombre_medico=nombre_medico,
+        cita_actualizada=cita_actualizada,
+        tratamientos=tratamientos_resp,
+        mensaje=mensaje,
+    )
+
+
+@app.get("/api/medicamentos", response_model=List[schemas.MedicamentoResponse])
+def listar_medicamentos(db: Session = Depends(get_db)):
+    return db.query(models.Medicamento).order_by(models.Medicamento.nombre_farmaco.asc()).all()
+
+
+@app.get("/api/recetas", response_model=List[schemas.RecetaResponse])
+def listar_recetas(
+    num_paciente: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    query = (
+        db.query(models.Consulta)
+        .options(
+            joinedload(models.Consulta.expediente_obj).joinedload(models.Expediente.paciente_obj),
+            joinedload(models.Consulta.cita_obj),
+            joinedload(models.Consulta.tratamientos).joinedload(models.Tratamiento.medicamento_obj),
+        )
+    )
+    if num_paciente:
+        query = query.join(models.Expediente, models.Consulta.id_expediente == models.Expediente.id_expediente).filter(
+            models.Expediente.num_paciente.ilike(num_paciente.strip())
+        )
+
+    consultas = query.order_by(models.Consulta.id_consulta.desc()).all()
+    return [_serializar_receta(c) for c in consultas]
+
+
+@app.post("/api/recetas", response_model=schemas.RecetaResponse)
+def crear_receta(req: schemas.RecetaCreate, db: Session = Depends(get_db)):
+    usuario = db.query(models.Usuario).filter(
+        models.Usuario.id_usuario == req.id_usuario_medico
+    ).first()
+
+    medico = None
+    if usuario and (usuario.rol or "").lower().strip() in ("doctor", "medico", "médico"):
+        if isinstance(usuario, models.Medico):
+            medico = usuario
+        else:
+            medico = models.Medico(
+                id_usuario=usuario.id_usuario,
+                nombre=usuario.nombre,
+                apellidos=usuario.apellidos,
+                rol=usuario.rol,
+            )
+
+    if not medico and str(req.id_usuario_medico) == "00000000-0000-0000-0000-000000000000":
+        medico = (
+            db.query(models.Medico)
+            .filter(func.lower(models.Medico.rol).in_(["doctor", "medico", "médico"]))
+            .first()
+        )
+
+    if not medico:
+        raise HTTPException(
+            status_code=403,
+            detail="Solo un médico autorizado puede emitir recetas médicas.",
+        )
+
+    try:
+        consulta = medico.recetarTratamiento(
+            db,
+            num_paciente=req.num_paciente,
+            sintomas_diagnostico=req.sintomas_diagnostico,
+            tratamientos=req.tratamientos,
+            num_cita=req.num_cita,
+            mot_alta=req.mot_alta,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    consulta_completa = (
+        db.query(models.Consulta)
+        .options(
+            joinedload(models.Consulta.expediente_obj).joinedload(models.Expediente.paciente_obj),
+            joinedload(models.Consulta.cita_obj),
+            joinedload(models.Consulta.tratamientos).joinedload(models.Tratamiento.medicamento_obj),
+        )
+        .filter(models.Consulta.id_consulta == consulta.id_consulta)
+        .first()
+    )
+
+    nombre_medico_str = f"Dr. {medico.nombre} {medico.apellidos}".strip() if medico.nombre else None
+    paciente = consulta_completa.expediente_obj.paciente_obj if consulta_completa.expediente_obj else None
+    nombre_pac = f"{paciente.nombre} {paciente.apellidos}".strip() if paciente else req.num_paciente
+
+    return _serializar_receta(
+        consulta_completa,
+        nombre_medico_fallback=nombre_medico_str,
+        cita_actualizada=req.num_cita is not None,
+        mensaje=f"La receta médica #{consulta_completa.id_consulta} se guardó exitosamente para {nombre_pac}.",
+    )

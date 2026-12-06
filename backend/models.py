@@ -96,6 +96,7 @@ class Paciente(Usuario):
     estado_clinico = Column(String)
     
     citas_como_paciente = relationship("Cita", foreign_keys="[Cita.num_paciente]", back_populates="paciente_obj")
+    expedientes = relationship("Expediente", foreign_keys="[Expediente.num_paciente]", back_populates="paciente_obj")
 
     __mapper_args__ = {
         'polymorphic_identity': 'paciente'
@@ -159,8 +160,92 @@ class Medico(Empleado):
 
     citas_atendidas = relationship("Cita", foreign_keys="[Cita.num_empleado_medico]", back_populates="medico_obj")
 
-    def recetarTratamiento(self):
-        pass
+    def recetarTratamiento(
+        self,
+        db: Session,
+        num_paciente: str,
+        sintomas_diagnostico: str,
+        tratamientos: list,
+        num_cita: int = None,
+        mot_alta: str = None,
+    ):
+        num_pac_limpio = (num_paciente or "").strip()
+        diagnostico_limpio = (sintomas_diagnostico or "").strip()
+        mot_alta_limpio = (mot_alta or "").strip() or None
+
+        if not num_pac_limpio:
+            raise ValueError("Debes seleccionar un paciente para emitir la receta.")
+        if not diagnostico_limpio:
+            raise ValueError("El diagnóstico y notas clínicas son obligatorios.")
+        if not tratamientos or len(tratamientos) == 0:
+            raise ValueError("Debes agregar al menos un medicamento al tratamiento.")
+
+        paciente = db.query(Paciente).filter(
+            Paciente.num_paciente.ilike(num_pac_limpio)
+        ).first()
+        if not paciente:
+            raise ValueError(f"No se encontró el paciente '{num_pac_limpio}' en la base de datos.")
+
+        cita = None
+        if num_cita is not None:
+            cita = db.query(Cita).filter(Cita.num_cita == num_cita).first()
+            if not cita:
+                raise ValueError(f"No se encontró la cita #{num_cita} en la base de datos.")
+            if (cita.num_paciente or "").strip().lower() != paciente.num_paciente.lower():
+                raise ValueError("La cita seleccionada no corresponde al paciente indicado.")
+
+        expediente = db.query(Expediente).filter(
+            Expediente.num_paciente == paciente.num_paciente
+        ).order_by(Expediente.id_expediente.asc()).first()
+
+        if not expediente:
+            expediente = Expediente(num_paciente=paciente.num_paciente)
+            db.add(expediente)
+            db.flush()
+
+        nueva_consulta = Consulta(
+            num_cita=cita.num_cita if cita else None,
+            id_expediente=expediente.id_expediente,
+            sintomas_diagnostico=diagnostico_limpio,
+            mot_alta=mot_alta_limpio,
+        )
+        db.add(nueva_consulta)
+        db.flush()
+
+        for item in tratamientos:
+            nombre_med = (item.nombre_farmaco if hasattr(item, "nombre_farmaco") else item.get("nombre_farmaco", "")).strip()
+            dosis = (item.dosis if hasattr(item, "dosis") else item.get("dosis", "")).strip()
+            frecuencia = (item.frecuencia if hasattr(item, "frecuencia") else item.get("frecuencia", "")).strip()
+            duracion = (item.duracion if hasattr(item, "duracion") else item.get("duracion", "")).strip()
+
+            if not nombre_med:
+                raise ValueError("Todos los medicamentos deben incluir el nombre del fármaco.")
+            if not dosis or not frecuencia or not duracion:
+                raise ValueError(f"Completa dosis, frecuencia y duración para '{nombre_med}'.")
+
+            medicamento = db.query(Medicamento).filter(
+                func.lower(Medicamento.nombre_farmaco) == nombre_med.lower()
+            ).first()
+            if not medicamento:
+                medicamento = Medicamento(nombre_farmaco=nombre_med)
+                db.add(medicamento)
+                db.flush()
+
+            nuevo_tratamiento = Tratamiento(
+                id_consulta=nueva_consulta.id_consulta,
+                id_medicamento=medicamento.id_medicamento,
+                dosis=dosis,
+                frecuencia=frecuencia,
+                duracion=duracion,
+            )
+            db.add(nuevo_tratamiento)
+
+        if cita and (cita.estado or "").lower() not in ("atendido", "cancelada"):
+            cita.estado = "Atendido"
+
+        db.commit()
+        db.refresh(nueva_consulta)
+        return nueva_consulta
 
 
 class Asistente(Empleado):
@@ -442,13 +527,50 @@ class Expediente(Base):
     __tablename__ = 'expediente'
     id_expediente = Column(Integer, primary_key=True, autoincrement=True)
     num_paciente = Column(String, ForeignKey('paciente.num_paciente'))
+<<<<<<< Updated upstream
     fecha_creacion = Column(Date)
+=======
+    fecha_creacion = Column(Date, server_default=func.current_date())
+
+    paciente_obj = relationship("Paciente", foreign_keys=[num_paciente], back_populates="expedientes")
+    consultas = relationship("Consulta", back_populates="expediente_obj")
+>>>>>>> Stashed changes
 
 
 class Consulta(Base):
     __tablename__ = 'consulta'
     id_consulta = Column(Integer, primary_key=True, autoincrement=True)
+<<<<<<< Updated upstream
     num_cita = Column(Integer, ForeignKey('cita.num_cita'))
     id_expediente = Column(Integer, ForeignKey('expediente.id_expediente'))
     sintomas_diagnostico = Column(String)
     mot_alta = Column(String)
+=======
+    num_cita = Column(Integer, ForeignKey('cita.num_cita'), nullable=True)
+    id_expediente = Column(Integer, ForeignKey('expediente.id_expediente'))
+    sintomas_diagnostico = Column(String)
+    mot_alta = Column(String)
+
+    cita_obj = relationship("Cita", foreign_keys=[num_cita])
+    expediente_obj = relationship("Expediente", foreign_keys=[id_expediente], back_populates="consultas")
+    tratamientos = relationship("Tratamiento", back_populates="consulta_obj", cascade="all, delete-orphan")
+
+
+class Medicamento(Base):
+    __tablename__ = 'medicamento'
+    id_medicamento = Column(Integer, primary_key=True, autoincrement=True)
+    nombre_farmaco = Column(String, nullable=False)
+
+
+class Tratamiento(Base):
+    __tablename__ = 'tratamiento'
+    id_tratamiento = Column(Integer, primary_key=True, autoincrement=True)
+    id_consulta = Column(Integer, ForeignKey('consulta.id_consulta'))
+    id_medicamento = Column(Integer, ForeignKey('medicamento.id_medicamento'))
+    dosis = Column(String)
+    frecuencia = Column(String)
+    duracion = Column(String)
+
+    consulta_obj = relationship("Consulta", foreign_keys=[id_consulta], back_populates="tratamientos")
+    medicamento_obj = relationship("Medicamento", foreign_keys=[id_medicamento])
+>>>>>>> Stashed changes

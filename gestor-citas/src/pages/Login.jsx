@@ -49,9 +49,11 @@ const Login = ({ onLoginSuccess, avisoSesion = '' }) => {
           const data = await response.json();
           onLoginSuccess({
             nombre: data.nombre,
+            apellidos: data.apellidos,
             rol: data.rol,
             id: data.id_usuario,
-            num_paciente: data.num_paciente
+            num_paciente: data.num_paciente,
+            num_empleado: data.num_empleado
           });
         } else {
           const errorData = await response.json();

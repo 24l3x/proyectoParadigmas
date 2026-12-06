@@ -7,6 +7,8 @@ const SidebarHospital = ({
   menuAbierto = false,
   onCerrarMenu,
   mostrarRegistroPaciente = false,
+  mostrarRecetas = false,
+  etiquetaCitas = 'Citas del Día',
 }) => {
   const seleccionarPestaña = (pestaña) => {
     setPestañaActiva(pestaña);
@@ -57,8 +59,22 @@ const SidebarHospital = ({
                 }`}
               >
                 <span className="material-symbols-outlined text-[20px]">today</span>
-                <span className="text-[13px]">Citas del Día</span>
+                <span className="text-[13px]">{etiquetaCitas}</span>
               </button>
+              {mostrarRecetas && (
+                <button
+                  type="button"
+                  onClick={() => seleccionarPestaña('recetas')}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors ${
+                    pestañaActiva === 'recetas'
+                      ? 'bg-teal-50/80 text-primary font-semibold'
+                      : 'text-on-surface-variant hover:text-on-surface hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[20px]">prescriptions</span>
+                  <span className="text-[13px]">Historial de Recetas</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => seleccionarPestaña('calendario')}
