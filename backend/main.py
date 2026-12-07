@@ -1,5 +1,7 @@
+from datetime import datetime, timedelta
 import os
 from pathlib import Path
+import secrets
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -101,6 +103,153 @@ def cambiar_contrasena(req: schemas.CambiarContrasenaRequest, db: Session = Depe
         raise HTTPException(status_code=400, detail=str(e))
 
     return {"mensaje": "Contraseña actualizada exitosamente."}
+
+
+# Almacenamiento en memoria de códigos temporales de recuperación (10 min de vigencia)
+_codigos_recuperacion: dict = {}
+
+
+@app.post("/api/usuarios/recuperar-contrasena/solicitar")
+def solicitar_recuperacion_contrasena(
+    req: schemas.SolicitarRecuperacionRequest,
+    db: Session = Depends(get_db),
+):
+    correo_limpio = (req.correo or "").strip().lower()
+    if not models.Usuario.validarEstructuraCorreo(correo_limpio):
+        raise HTTPException(
+            status_code=400,
+            detail="Ingresa un correo electrónico válido.",
+        )
+
+    usuario_tbl = models.Usuario.__table__
+    row = db.execute(
+        select(
+            usuario_tbl.c.id_usuario,
+            usuario_tbl.c.nombre,
+            usuario_tbl.c.apellidos,
+            usuario_tbl.c.estado,
+            usuario_tbl.c.correo,
+        ).where(func.lower(usuario_tbl.c.correo) == correo_limpio)
+    ).mappings().first()
+
+    if not row:
+        raise HTTPException(
+            status_code=404,
+            detail="No encontramos una cuenta registrada con ese correo electrónico.",
+        )
+
+    if (row["estado"] or "").strip().lower() == "inactivo":
+        raise HTTPException(
+            status_code=403,
+            detail="Tu cuenta se encuentra inactiva. Contacta al administrador de Clínica DOMA.",
+        )
+
+    codigo = f"{secrets.randbelow(900000) + 100000}"
+    _codigos_recuperacion[correo_limpio] = {
+        "codigo": codigo,
+        "id_usuario": row["id_usuario"],
+        "expira": datetime.now() + timedelta(minutes=10),
+    }
+
+    nombre_completo = f"{row['nombre']} {row['apellidos']}".strip()
+    servicio_correo = ServicioCorreo()
+    enviado = servicio_correo.enviar_codigo_recuperacion(
+        destinatario=row["correo"],
+        nombre_usuario=nombre_completo,
+        codigo=codigo,
+    )
+
+    if enviado:
+        return {
+            "mensaje": f"Enviamos un código de verificación de 6 dígitos a {row['correo']}. Revisa tu bandeja de entrada o spam.",
+            "enviado_por_correo": True,
+        }
+
+    return {
+        "mensaje": "Generamos tu código de verificación (el envío por correo SMTP no está activo en este entorno).",
+        "enviado_por_correo": False,
+        "codigo_temporal": codigo,
+    }
+
+
+@app.post("/api/usuarios/recuperar-contrasena/restablecer")
+def restablecer_contrasena(
+    req: schemas.RestablecerContrasenaRequest,
+    db: Session = Depends(get_db),
+):
+    correo_limpio = (req.correo or "").strip().lower()
+    codigo_ingresado = (req.codigo or "").strip()
+    registro = _codigos_recuperacion.get(correo_limpio)
+
+    if not registro:
+        raise HTTPException(
+            status_code=400,
+            detail="No hay una solicitud de recuperación activa para este correo. Solicita un código nuevo.",
+        )
+
+    if datetime.now() > registro["expira"]:
+        _codigos_recuperacion.pop(correo_limpio, None)
+        raise HTTPException(
+            status_code=400,
+            detail="El código de verificación ha expirado. Solicita uno nuevo.",
+        )
+
+    if codigo_ingresado != registro["codigo"]:
+        raise HTTPException(
+            status_code=400,
+            detail="El código de verificación es incorrecto.",
+        )
+
+    if not models.Usuario.validarEstructuraContrasena(req.nueva_contrasena):
+        raise HTTPException(
+            status_code=400,
+            detail="La nueva contraseña debe tener mínimo 8 caracteres, al menos 1 mayúscula, 1 minúscula, 1 número y 1 carácter especial (!@#$%^&*).",
+        )
+
+    usuario_tbl = models.Usuario.__table__
+    db.execute(
+        usuario_tbl.update()
+        .where(usuario_tbl.c.id_usuario == registro["id_usuario"])
+        .values(contrasena=req.nueva_contrasena)
+    )
+    db.commit()
+    _codigos_recuperacion.pop(correo_limpio, None)
+
+    return {
+        "mensaje": "Tu contraseña ha sido restablecida exitosamente. Ya puedes iniciar sesión.",
+    }
+
+
+@app.get("/api/medicos", response_model=List[schemas.MedicoItem])
+def listar_medicos(db: Session = Depends(get_db)):
+    usuario_tbl = models.Usuario.__table__
+    empleado_tbl = models.Empleado.__table__
+    rows = db.execute(
+        select(
+            empleado_tbl.c.num_empleado,
+            usuario_tbl.c.nombre,
+            usuario_tbl.c.apellidos,
+            usuario_tbl.c.estado,
+        )
+        .join(empleado_tbl, empleado_tbl.c.id_usuario == usuario_tbl.c.id_usuario)
+        .where(func.lower(usuario_tbl.c.rol).in_(["doctor", "medico", "médico"]))
+        .order_by(empleado_tbl.c.num_empleado.asc())
+    ).mappings().all()
+
+    medicos = []
+    for idx, r in enumerate(rows):
+        if (r["estado"] or "").strip().lower() == "inactivo":
+            continue
+        nombre_full = f"Dr. {r['nombre']} {r['apellidos']}".strip()
+        medicos.append(
+            schemas.MedicoItem(
+                num_empleado=r["num_empleado"],
+                nombre=nombre_full,
+                especialidad="Medicina General",
+                consultorio=f"Consultorio {101 + idx}",
+            )
+        )
+    return medicos
 
 
 def _construir_resumen_paciente(

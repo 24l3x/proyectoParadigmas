@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
-const DOCTORES_DISPONIBLES = [
+const DOCTORES_FALLBACK = [
   { num_empleado: 'EMP-001', nombre: 'Dr. Alejandro Ruiz', especialidad: 'Medicina General' },
   { num_empleado: 'EMP-002', nombre: 'Dra. Valeria Salas', especialidad: 'Medicina General' },
   { num_empleado: 'EMP-003', nombre: 'Dr. Fernando Castro', especialidad: 'Medicina Interna' },
@@ -26,11 +26,27 @@ const normalizarHora24 = (hora) => {
 };
 
 const EditarCitaModal = ({ cita, onCerrar, onGuardado }) => {
+  const [doctores, setDoctores] = useState(DOCTORES_FALLBACK);
   const [fecha, setFecha] = useState(cita?.fecha || '');
   const [hora, setHora] = useState(() => normalizarHora24(cita?.hora));
   const [numMedico, setNumMedico] = useState(cita?.num_empleado_medico || 'EMP-001');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let activo = true;
+    fetch('/api/medicos')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (activo && Array.isArray(data) && data.length > 0) {
+          setDoctores(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      activo = false;
+    };
+  }, []);
 
   if (!cita) return null;
 
@@ -155,7 +171,7 @@ const EditarCitaModal = ({ cita, onCerrar, onGuardado }) => {
               onChange={(e) => setNumMedico(e.target.value)}
               className="w-full px-3.5 py-2 bg-background border border-outline-light rounded-lg text-xs text-on-surface focus:bg-white focus:outline-none focus:border-primary"
             >
-              {DOCTORES_DISPONIBLES.map((d) => (
+              {doctores.map((d) => (
                 <option key={d.num_empleado} value={d.num_empleado}>
                   {d.nombre} ({d.num_empleado}) — {d.especialidad}
                 </option>

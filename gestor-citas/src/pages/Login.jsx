@@ -1,6 +1,17 @@
 import { useState } from 'react';
 import './Login.css';
 import LogoDoma from '../components/LogoDoma';
+import RecuperarContrasenaModal from '../components/RecuperarContrasenaModal';
+
+const REMEMBER_KEY = 'doma_correo_recordado';
+
+const leerCorreoRecordado = () => {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) || '';
+  } catch {
+    return '';
+  }
+};
 
 const tieneLongitud = (contrasena) => contrasena.length >= 8;
 const tieneNumero = (contrasena) => /\d/.test(contrasena);
@@ -8,25 +19,29 @@ const tieneMayuscula = (contrasena) => /[A-Z]/.test(contrasena);
 const tieneMinuscula = (contrasena) => /[a-z]/.test(contrasena);
 const tieneEspecial = (contrasena) => /[!@#$%^&*]/.test(contrasena);
 const tienearroba = (usuario) => /@/.test(usuario);
-const tienecom = (usuario) => /\.com/i.test(usuario);
+const tieneDominio = (usuario) => /\.[a-z]{2,}$/i.test((usuario || '').trim());
 
-const reglasUsuario = [tienearroba, tienecom];
+const reglasUsuario = [tienearroba, tieneDominio];
 const reglasSeguridad = [tieneLongitud, tieneNumero, tieneMayuscula, tieneMinuscula, tieneEspecial];
 
 const evaluarContrasena = (contrasena, listaDeReglas) => listaDeReglas.every(regla => regla(contrasena));
 const evaluarCorreo = (usuario, reglasUsuario) => reglasUsuario.every(regla => regla(usuario));
 
 const Login = ({ onLoginSuccess, avisoSesion = '' }) => {
-  const [usuario, setUsuario] = useState("");
+  const [usuario, setUsuario] = useState(() => leerCorreoRecordado());
   const [contrasena, setContrasena] = useState("");
+  const [recordarme, setRecordarme] = useState(() => Boolean(leerCorreoRecordado()));
   const [mensajeError, setMensajeError] = useState("");
+  const [mensajeExito, setMensajeExito] = useState("");
   const [cargando, setCargando] = useState(false);
+  const [mostrarRecuperar, setMostrarRecuperar] = useState(false);
   
   // Nuevo estado para alternar la visibilidad de la contraseña
   const [mostrarContrasena, setMostrarContrasena] = useState(false);
 
   const manejarIngreso = async (e) => {
     e.preventDefault();
+    setMensajeExito("");
     const accesoContransena = evaluarContrasena(contrasena, reglasSeguridad);
     const accesoCorreo = evaluarCorreo(usuario, reglasUsuario);
 
@@ -41,12 +56,21 @@ const Login = ({ onLoginSuccess, avisoSesion = '' }) => {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ 
-            correo: usuario, 
+            correo: usuario.trim(), 
             contrasena: contrasena 
           }),
         });
 
         if (response.ok) {
+          try {
+            if (recordarme) {
+              localStorage.setItem(REMEMBER_KEY, usuario.trim());
+            } else {
+              localStorage.removeItem(REMEMBER_KEY);
+            }
+          } catch {
+            // Ignorar si localStorage no está disponible
+          }
           const data = await response.json();
           onLoginSuccess({
             nombre: data.nombre,
@@ -125,15 +149,46 @@ const Login = ({ onLoginSuccess, avisoSesion = '' }) => {
               </div>
             </div>
 
-            {avisoSesion && !mensajeError && (
+            {avisoSesion && !mensajeError && !mensajeExito && (
               <p className="mensaje-aviso-sesion">{avisoSesion}</p>
+            )}
+
+            {mensajeExito && (
+              <p className="mensaje-exito-login">{mensajeExito}</p>
             )}
 
             {mensajeError && <p className="mensaje-error-login">{mensajeError}</p>}
 
             <div className="login-options">
-              <label><input type="checkbox" /> Recordarme</label>
-              <a href="#">¿Olvidaste tu contraseña?</a>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={recordarme}
+                  onChange={(e) => {
+                    const marcado = e.target.checked;
+                    setRecordarme(marcado);
+                    if (!marcado) {
+                      try {
+                        localStorage.removeItem(REMEMBER_KEY);
+                      } catch {
+                        // Ignorar
+                      }
+                    }
+                  }}
+                />{' '}
+                Recordarme
+              </label>
+              <button
+                type="button"
+                className="forgot-password-btn"
+                onClick={() => {
+                  setMensajeError('');
+                  setMensajeExito('');
+                  setMostrarRecuperar(true);
+                }}
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
             </div>
             
             <button type="submit" className="login-btn" disabled={cargando}>
@@ -158,6 +213,19 @@ const Login = ({ onLoginSuccess, avisoSesion = '' }) => {
           </div>
         </div>
       </div>
+
+      {mostrarRecuperar && (
+        <RecuperarContrasenaModal
+          correoInicial={usuario}
+          onCerrar={() => setMostrarRecuperar(false)}
+          onExito={(msg, correoRecuperado) => {
+            setMensajeExito(msg);
+            setMensajeError('');
+            if (correoRecuperado) setUsuario(correoRecuperado);
+            setContrasena('');
+          }}
+        />
+      )}
     </div>
   );
 };

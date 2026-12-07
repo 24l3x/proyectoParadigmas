@@ -49,6 +49,7 @@ const DashboardSecretaria = ({ usuario, onCambiarVista, onLogout }) => {
         <HeaderHospital
           usuario={usuario}
           onAbrirMenu={() => setMenuAbierto(true)}
+          onLogout={onLogout}
           mostrarBuscador={false}
         />
         <main className="w-full pt-20 px-4 pb-8 lg:pt-24 lg:px-8 max-w-6xl mx-auto">

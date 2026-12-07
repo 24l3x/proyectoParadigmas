@@ -107,8 +107,34 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
     );
     return primeraDisponible || diasDisponibles[0].horas[0];
   });
+  const [doctoresDisponibles, setDoctoresDisponibles] = useState(doctoresGuardia);
   const [doctorAsignado, setDoctorAsignado] = useState(doctoresGuardia[0]);
   const [mostrarCambioDoctor, setMostrarCambioDoctor] = useState(false);
+
+  useEffect(() => {
+    let activo = true;
+    fetch('/api/medicos')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (activo && Array.isArray(data) && data.length > 0) {
+          const normalizados = data.map((d, idx) => ({
+            id: idx + 1,
+            num_empleado: d.num_empleado,
+            nombre: d.nombre,
+            especialidad: d.especialidad || 'Medicina General',
+            consultorio: d.consultorio || `Consultorio ${101 + idx}`,
+          }));
+          setDoctoresDisponibles(normalizados);
+          setDoctorAsignado((prev) =>
+            normalizados.find((d) => d.num_empleado === prev?.num_empleado) || normalizados[0]
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      activo = false;
+    };
+  }, []);
   const [motivo, setMotivo] = useState('');
   const [idPaciente, setIdPaciente] = useState('');
   const [pacienteEncontrado, setPacienteEncontrado] = useState(null);
@@ -802,8 +828,8 @@ const PortalPaciente = ({ usuario, rol, onCambiarVista, onLogout, mostrarSoloAge
                   </div>
                   {mostrarCambioDoctor && (
                     <div className="pt-3 border-t border-teal-200/60 mt-3 flex flex-col gap-2">
-                      {doctoresGuardia.map((doc) => (
-                        <button key={doc.id} type="button" onClick={() => { setDoctorAsignado(doc); setMostrarCambioDoctor(false); }} className={`p-2 rounded border text-left text-xs ${doctorAsignado.id === doc.id ? 'bg-white border-primary font-bold' : 'bg-white/60 border-slate-200'}`}>
+                      {doctoresDisponibles.map((doc) => (
+                        <button key={doc.num_empleado} type="button" onClick={() => { setDoctorAsignado(doc); setMostrarCambioDoctor(false); }} className={`p-2 rounded border text-left text-xs ${doctorAsignado.num_empleado === doc.num_empleado ? 'bg-white border-primary font-bold' : 'bg-white/60 border-slate-200'}`}>
                           {doc.nombre} ({doc.consultorio})
                         </button>
                       ))}

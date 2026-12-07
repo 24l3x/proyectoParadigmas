@@ -89,6 +89,23 @@ class CambiarContrasenaRequest(BaseModel):
     nueva_contrasena: str
 
 
+class SolicitarRecuperacionRequest(BaseModel):
+    correo: str
+
+
+class RestablecerContrasenaRequest(BaseModel):
+    correo: str
+    codigo: str
+    nueva_contrasena: str
+
+
+class MedicoItem(BaseModel):
+    num_empleado: str
+    nombre: str
+    especialidad: str = "Medicina General"
+    consultorio: str = "Consultorio General"
+
+
 class PacienteListItem(BaseModel):
     id_usuario: UUID
     num_paciente: str

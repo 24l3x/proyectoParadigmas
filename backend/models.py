@@ -42,7 +42,7 @@ class Usuario(Base):
         correo_limpio = correo.strip()
         if any(ch in correo_limpio for ch in ("'", '"', ";", "--", " ")):
             return False
-        return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.com(\.[a-z]{2,})?", correo_limpio, re.IGNORECASE))
+        return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}(\.[a-z]{2,})?", correo_limpio, re.IGNORECASE))
 
     @staticmethod
     def validarEstructuraContrasena(contrasena: str) -> bool:

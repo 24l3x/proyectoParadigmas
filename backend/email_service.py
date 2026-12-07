@@ -199,3 +199,52 @@ class ServicioCorreo:
         except Exception as e:
             print(f"Error al enviar correo SMTP de bienvenida: {e}")
             return False
+
+    def enviar_codigo_recuperacion(
+        self,
+        destinatario: str,
+        nombre_usuario: str,
+        codigo: str,
+    ) -> bool:
+        if not self.remitente or not self.password or not destinatario:
+            print("Aviso: Faltan credenciales SMTP o correo de destinatario.")
+            return False
+        if self.remitente.strip() in ("-", "none", "desactivado") or self.password.strip() in ("-", "none", "desactivado"):
+            print("Aviso: SMTP desactivado en este entorno.")
+            return False
+
+        mensaje = MIMEMultipart("alternative")
+        mensaje["Subject"] = "Código de recuperación de contraseña - Clínica DOMA"
+        mensaje["From"] = formataddr((self.display_name, self.remitente))
+        mensaje["To"] = destinatario
+
+        cuerpo_html = f"""
+        <div style="font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+          <div style="background-color: #064E46; color: #ffffff; padding: 18px 24px;">
+            <h2 style="margin: 0; font-size: 18px;">Clínica DOMA • Recuperación de Contraseña</h2>
+          </div>
+          <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
+            <p style="margin-top: 0;">Hola <strong>{nombre_usuario}</strong>,</p>
+            <p>Recibimos una solicitud para restablecer tu contraseña de acceso a Clínica DOMA. Usa el siguiente código de verificación:</p>
+            <div style="margin: 20px 0; padding: 16px; background-color: #edf5f2; border: 1px dashed #064E46; border-radius: 10px; text-align: center;">
+              <span style="font-family: monospace; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #064E46;">{codigo}</span>
+            </div>
+            <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
+              Este código vence en 10 minutos. Si no solicitaste este cambio, puedes ignorar este mensaje.
+            </p>
+          </div>
+        </div>
+        """
+
+        mensaje.attach(MIMEText(cuerpo_html, "html", "utf-8"))
+
+        try:
+            with smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=8) as servidor:
+                servidor.starttls()
+                servidor.login(self.remitente, self.password)
+                servidor.sendmail(self.remitente, destinatario, mensaje.as_string())
+            print(f"Correo de recuperación enviado a {destinatario}")
+            return True
+        except Exception as e:
+            print(f"Error al enviar correo SMTP de recuperación: {e}")
+            return False

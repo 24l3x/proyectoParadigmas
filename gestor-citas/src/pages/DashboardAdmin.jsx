@@ -67,10 +67,18 @@ const DashboardAdmin = ({ usuario, onLogout }) => {
     };
   }, [cargarUsuarios]);
 
+  const normalizarRolFiltro = (rol) => {
+    const r = (rol || '').trim().toLowerCase();
+    if (['doctor', 'medico', 'médico'].includes(r)) return 'doctor';
+    if (['secretaria', 'asistente'].includes(r)) return 'secretaria';
+    if (['admin', 'administrador'].includes(r)) return 'admin';
+    return r;
+  };
+
   const usuariosFiltrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return usuarios.filter((u) => {
-      if (filtroRol !== 'todos' && (u.rol || '').toLowerCase() !== filtroRol) {
+      if (filtroRol !== 'todos' && normalizarRolFiltro(u.rol) !== filtroRol) {
         return false;
       }
       if (!q) return true;
@@ -207,6 +215,7 @@ const DashboardAdmin = ({ usuario, onLogout }) => {
         <HeaderHospital
           usuario={usuario}
           onAbrirMenu={() => setMenuAbierto(true)}
+          onLogout={onLogout}
           busqueda={busqueda}
           onBusquedaChange={setBusqueda}
           placeholderBusqueda="Buscar usuario por nombre, correo, rol o ID..."

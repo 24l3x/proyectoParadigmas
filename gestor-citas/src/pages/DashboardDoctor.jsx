@@ -594,6 +594,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
         <HeaderHospital
           usuario={usuario}
           onAbrirMenu={() => setMenuAbierto(true)}
+          onLogout={onLogout}
           busqueda={busqueda}
           onBusquedaChange={setBusqueda}
           placeholderBusqueda={
