@@ -1,0 +1,452 @@
+INFO:     148.204.59.224:0 - "POST /api/login HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 154, in __init__
+    self._dbapi_connection = engine.raw_connection()
+                             ~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 3303, in raw_connection
+    return self.pool.connect()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 445, in connect
+    return _ConnectionFairy._checkout(self)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 1340, in _checkout
+    fairy = _ConnectionRecord.checkout(pool)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 713, in checkout
+    rec = pool._do_get()
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\impl.py", line 176, in _do_get
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 166, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\impl.py", line 174, in _do_get
+    return self._create_connection()
+           ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 386, in _create_connection
+    return _ConnectionRecord(self)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 675, in __init__
+    self.__connect()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 932, in __connect
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 166, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 928, in __connect
+    self.dbapi_connection = connection = pool._invoke_creator(self)
+                                         ~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\create.py", line 645, in connect
+    return dialect.connect(*cargs_tup, **cparams)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 869, in connect
+    return self.loaded_dbapi.connect(*cargs, **cparams)  # type: ignore[no-any-return]  # NOQA: E501
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\psycopg2\__init__.py", line 135, in connect
+    conn = _connect(dsn, connection_factory=connection_factory, **kwasync)
+psycopg2.OperationalError: connection to server at "aws-0-us-east-1.pooler.supabase.com" (44.208.221.186), port 6543 failed: FATAL:  (ENOTFOUND) tenant/user postgres.leciplslhnnzmjrlzcza not found
+
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 422, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        self.scope, self.receive, self.send
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 63, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\applications.py", line 1194, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\telemetry\_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\cors.py", line 91, in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\cors.py", line 149, in simple_response
+    await self.app(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 2811, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 1330, in handle
+    await super().handle(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\routing.py", line 289, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\telemetry\_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\main.py", line 20, in login
+    user = models.Usuario.iniciarSesion(db, req.correo, req.contrasena)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\models.py", line 33, in iniciarSesion
+    user = db.query(cls).filter(cls.correo == correo_input).first()
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\query.py", line 2823, in first
+    return self.limit(1)._iter().first()  # type: ignore[return-value]
+           ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\query.py", line 2921, in _iter
+    result: Union[ScalarResult[_T], Result[_T]] = self.session.execute(
+                                                  ~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+        params,
+        ^^^^^^^
+        execution_options={"_sa_orm_load_options": self.load_options},
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2432, in _execute_internal
+    conn = self._connection_for_bind(bind)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2255, in _connection_for_bind
+    return trans._connection_for_bind(engine, execution_options)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<sqlalchemy generated _go() wrapper for sqlalchemy.orm.session.SessionTransaction._connection_for_bind>", line 2, in _connection_for_bind
+    return target(fn, self, bind, execution_options)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go
+    ret_value = fn(self, *arg, **kw)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1282, in _connection_for_bind
+    conn = bind.connect()
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 3279, in connect
+    return self._connection_cls(self)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 156, in __init__
+    Connection._handle_dbapi_exception_noconnection(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        err, dialect, engine
+        ^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2436, in _handle_dbapi_exception_noconnection
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 154, in __init__
+    self._dbapi_connection = engine.raw_connection()
+                             ~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 3303, in raw_connection
+    return self.pool.connect()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 445, in connect
+    return _ConnectionFairy._checkout(self)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 1340, in _checkout
+    fairy = _ConnectionRecord.checkout(pool)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 713, in checkout
+    rec = pool._do_get()
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\impl.py", line 176, in _do_get
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 166, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\impl.py", line 174, in _do_get
+    return self._create_connection()
+           ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 386, in _create_connection
+    return _ConnectionRecord(self)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 675, in __init__
+    self.__connect()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 932, in __connect
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 166, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 928, in __connect
+    self.dbapi_connection = connection = pool._invoke_creator(self)
+                                         ~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\create.py", line 645, in connect
+    return dialect.connect(*cargs_tup, **cparams)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 869, in connect
+    return self.loaded_dbapi.connect(*cargs, **cparams)  # type: ignore[no-any-return]  # NOQA: E501
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\psycopg2\__init__.py", line 135, in connect
+    conn = _connect(dsn, connection_factory=connection_factory, **kwasync)
+sqlalchemy.exc.OperationalError: (psycopg2.OperationalError) connection to server at "aws-0-us-east-1.pooler.supabase.com" (44.208.221.186), port 6543 failed: FATAL:  (ENOTFOUND) tenant/user postgres.leciplslhnnzmjrlzcza not found
+
+(Background on this error at: https://sqlalche.me/e/21/e3q8)
+INFO:     148.204.59.224:0 - "POST /api/login HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 154, in __init__
+    self._dbapi_connection = engine.raw_connection()
+                             ~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 3303, in raw_connection
+    return self.pool.connect()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 445, in connect
+    return _ConnectionFairy._checkout(self)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 1340, in _checkout
+    fairy = _ConnectionRecord.checkout(pool)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 713, in checkout
+    rec = pool._do_get()
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\impl.py", line 176, in _do_get
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 166, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\impl.py", line 174, in _do_get
+    return self._create_connection()
+           ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 386, in _create_connection
+    return _ConnectionRecord(self)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 675, in __init__
+    self.__connect()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 932, in __connect
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 166, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 928, in __connect
+    self.dbapi_connection = connection = pool._invoke_creator(self)
+                                         ~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\create.py", line 645, in connect
+    return dialect.connect(*cargs_tup, **cparams)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 869, in connect
+    return self.loaded_dbapi.connect(*cargs, **cparams)  # type: ignore[no-any-return]  # NOQA: E501
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\psycopg2\__init__.py", line 135, in connect
+    conn = _connect(dsn, connection_factory=connection_factory, **kwasync)
+psycopg2.OperationalError: connection to server at "aws-0-us-east-1.pooler.supabase.com" (44.208.221.186), port 6543 failed: FATAL:  (ENOTFOUND) tenant/user postgres.leciplslhnnzmjrlzcza not found
+
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 422, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        self.scope, self.receive, self.send
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 63, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\applications.py", line 1194, in __call__
+    await super().__call__(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\applications.py", line 96, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\telemetry\_asgi.py", line 151, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\cors.py", line 91, in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\cors.py", line 149, in simple_response
+    await self.app(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\routing.py", line 683, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 2811, in app
+    await route.handle(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 1330, in handle
+    await super().handle(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\routing.py", line 289, in handle
+    await self.app(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 166, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 152, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 745, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\routing.py", line 374, in run_endpoint_function
+    return await run_in_threadpool(
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+        _run_sync_endpoint, function=dependant.call, arguments=values
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\starlette\concurrency.py", line 34, in run_in_threadpool
+    return await anyio.to_thread.run_sync(func)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\fastapi\telemetry\_api.py", line 244, in _run_sync_endpoint
+    return function(**arguments)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\main.py", line 20, in login
+    user = models.Usuario.iniciarSesion(db, req.correo, req.contrasena)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\models.py", line 33, in iniciarSesion
+    user = db.query(cls).filter(cls.correo == correo_input).first()
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\query.py", line 2823, in first
+    return self.limit(1)._iter().first()  # type: ignore[return-value]
+           ~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\query.py", line 2921, in _iter
+    result: Union[ScalarResult[_T], Result[_T]] = self.session.execute(
+                                                  ~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+        params,
+        ^^^^^^^
+        execution_options={"_sa_orm_load_options": self.load_options},
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2555, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2432, in _execute_internal
+    conn = self._connection_for_bind(bind)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2255, in _connection_for_bind
+    return trans._connection_for_bind(engine, execution_options)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<sqlalchemy generated _go() wrapper for sqlalchemy.orm.session.SessionTransaction._connection_for_bind>", line 2, in _connection_for_bind
+    return target(fn, self, bind, execution_options)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go
+    ret_value = fn(self, *arg, **kw)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1282, in _connection_for_bind
+    conn = bind.connect()
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 3279, in connect
+    return self._connection_cls(self)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 156, in __init__
+    Connection._handle_dbapi_exception_noconnection(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        err, dialect, engine
+        ^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2436, in _handle_dbapi_exception_noconnection
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 154, in __init__
+    self._dbapi_connection = engine.raw_connection()
+                             ~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\base.py", line 3303, in raw_connection
+    return self.pool.connect()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 445, in connect
+    return _ConnectionFairy._checkout(self)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 1340, in _checkout
+    fairy = _ConnectionRecord.checkout(pool)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 713, in checkout
+    rec = pool._do_get()
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\impl.py", line 176, in _do_get
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 166, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\impl.py", line 174, in _do_get
+    return self._create_connection()
+           ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 386, in _create_connection
+    return _ConnectionRecord(self)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 675, in __init__
+    self.__connect()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 932, in __connect
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 166, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\pool\base.py", line 928, in __connect
+    self.dbapi_connection = connection = pool._invoke_creator(self)
+                                         ~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\create.py", line 645, in connect
+    return dialect.connect(*cargs_tup, **cparams)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\sqlalchemy\engine\default.py", line 869, in connect
+    return self.loaded_dbapi.connect(*cargs, **cparams)  # type: ignore[no-any-return]  # NOQA: E501
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Owner\Documents\Materias\Escom\3 semestre\Paradigmas\Proyecto\Clon\proyectoParadigmas\backend\venv\Lib\site-packages\psycopg2\__init__.py", line 135, in connect
+    conn = _connect(dsn, connection_factory=connection_factory, **kwasync)
+sqlalchemy.exc.OperationalError: (psycopg2.OperationalError) connection to server at "aws-0-us-east-1.pooler.supabase.com" (44.208.221.186), port 6543 failed: FATAL:  (ENOTFOUND) tenant/user postgres.leciplslhnnzmjrlzcza not found
+
+(Background on this error at: https://sqlalche.me/e/21/e3q8)

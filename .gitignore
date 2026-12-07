@@ -1,0 +1,10 @@
+﻿node_modules/
+backend/_pycache_/
+_pycache_/
+backend/.env
+.env
+backend/venv/
+.venv/
+venv/
+error.txt
+__pycache__/
