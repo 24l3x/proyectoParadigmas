@@ -1078,7 +1078,11 @@ def listar_usuarios_admin(db: Session = Depends(get_db)):
 
 
 @app.post("/api/admin/usuarios", response_model=schemas.UsuarioAdminItem)
-def crear_usuario_admin(req: schemas.AdminCrearUsuarioRequest, db: Session = Depends(get_db)):
+def crear_usuario_admin(
+    req: schemas.AdminCrearUsuarioRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     admin = _resolver_admin(db, req.id_usuario_admin)
     if not admin:
         raise HTTPException(status_code=403, detail="Solo un administrador puede crear usuarios.")
@@ -1096,12 +1100,26 @@ def crear_usuario_admin(req: schemas.AdminCrearUsuarioRequest, db: Session = Dep
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    return _obtener_usuario_admin_item(
+    item = _obtener_usuario_admin_item(
         db,
         nuevo_id,
         mensaje="Usuario creado exitosamente en Clínica DOMA.",
         contrasena_generada=contrasena_final,
     )
+
+    if item.correo:
+        servicio_correo = ServicioCorreo()
+        identificador = item.num_paciente or item.num_empleado or item.rol
+        background_tasks.add_task(
+            servicio_correo.enviar_credenciales_paciente,
+            destinatario=item.correo,
+            nombre_paciente=item.nombre_completo,
+            num_paciente=identificador,
+            correo_acceso=item.correo,
+            contrasena=contrasena_final,
+        )
+
+    return item
 
 
 @app.put("/api/admin/usuarios/{id_usuario}", response_model=schemas.UsuarioAdminItem)
