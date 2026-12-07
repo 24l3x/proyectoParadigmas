@@ -1231,4 +1231,7 @@ if FRONTEND_DIST.is_dir():
             if candidato.is_relative_to(FRONTEND_DIST) and candidato.is_file():
                 return FileResponse(str(candidato))
 
-        return FileResponse(str(FRONTEND_DIST / "index.html"))
+        return FileResponse(
+            str(FRONTEND_DIST / "index.html"),
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+        )
