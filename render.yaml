@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: clinica-doma
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: user
+        sync: false
+      - key: password
+        sync: false
+      - key: host
+        sync: false
+      - key: port
+        value: "6543"
+      - key: dbname
+        value: postgres
+      - key: SMTP_EMAIL
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_DISPLAY_NAME
+        value: Clínica DOMA

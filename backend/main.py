@@ -1,6 +1,10 @@
+import os
+from pathlib import Path
 from typing import List, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
@@ -11,13 +15,21 @@ from email_service import ServicioCorreo
 
 app = FastAPI(title="Clínica DOMA API")
 
+_allowed_origins_env = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+_allowed_origins = [origin.strip() for origin in _allowed_origins_env.split(",") if origin.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"], 
+    allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/api/health")
+def health_check():
+    return {"status": "ok", "service": "Clínica DOMA API"}
 
 @app.post("/api/login")
 def login(req: schemas.LoginRequest, db: Session = Depends(get_db)):
@@ -1004,3 +1016,24 @@ def desactivar_usuario_admin(
         uid,
         mensaje="Usuario marcado como Inactivo. Su acceso al sistema ha sido revocado.",
     )
+
+
+# ==================== SERVIR FRONTEND COMPILADO (PRODUCCIÓN) ====================
+FRONTEND_DIST = (Path(__file__).resolve().parent.parent / "gestor-citas" / "dist").resolve()
+
+if FRONTEND_DIST.is_dir():
+    _assets_dir = FRONTEND_DIST / "assets"
+    if _assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}")
+    def servir_frontend_spa(full_path: str):
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Endpoint no encontrado.")
+
+        if full_path:
+            candidato = (FRONTEND_DIST / full_path).resolve()
+            if candidato.is_relative_to(FRONTEND_DIST) and candidato.is_file():
+                return FileResponse(str(candidato))
+
+        return FileResponse(str(FRONTEND_DIST / "index.html"))
