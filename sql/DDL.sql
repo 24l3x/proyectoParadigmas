@@ -1,5 +1,0 @@
-CREATE TABLE Sesion (
-    id SERIAL PRIMARY KEY,
-    usuario VARCHAR(50) NOT NULL UNIQUE,
-    pass VARCHAR(255) NOT NULL
-);
