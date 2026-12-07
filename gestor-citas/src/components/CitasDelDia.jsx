@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import EditarCitaModal from './EditarCitaModal';
 
 const formatearHora12 = (hora24) => {
@@ -58,9 +58,29 @@ const obtenerEtiquetaBotonCheckIn = (estado) => {
   return 'Check-In (Llegada)';
 };
 
+const esEstadoActivo = (estado) =>
+  ['pendiente', 'en espera', 'en sala', 'en consulta'].includes(
+    (estado || '').trim().toLowerCase()
+  );
+
+const esEstadoAtendido = (estado) =>
+  ['atendido', 'atendida', 'completada'].includes((estado || '').trim().toLowerCase());
+
+const esEstadoCancelado = (estado) =>
+  (estado || '').trim().toLowerCase() === 'cancelada';
+
+const prioridadEstadoActiva = (estado) => {
+  const norm = (estado || '').trim().toLowerCase();
+  if (norm === 'en consulta') return 0;
+  if (norm === 'en sala') return 1;
+  return 2;
+};
+
 const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpediente }) => {
   const [ahora, setAhora] = useState(() => new Date());
   const [citas, setCitas] = useState([]);
+  const [filtroEstado, setFiltroEstado] = useState('activas'); // 'activas' | 'atendidas' | 'canceladas' | 'todas'
+  const [busqueda, setBusqueda] = useState('');
   const [citaSeleccionada, setCitaSeleccionada] = useState(null);
   const [citaEditando, setCitaEditando] = useState(null);
 
@@ -83,7 +103,8 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
             const actualizada = data.find((c) => c.num_cita === prev.num_cita);
             if (actualizada) return actualizada;
           }
-          return data[0];
+          const primeraActiva = data.find((c) => esEstadoActivo(c.estado));
+          return primeraActiva || data[0];
         });
       }
     } catch (error) {
@@ -174,12 +195,53 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
   });
 
   const totalCitas = citas.length;
-  const pendientesCount = citas.filter((c) =>
-    ['pendiente', 'en espera', 'en sala', 'en consulta'].includes((c.estado || '').trim().toLowerCase())
-  ).length;
-  const atendidasCount = citas.filter((c) =>
-    ['atendido', 'atendida', 'completada'].includes((c.estado || '').trim().toLowerCase())
-  ).length;
+  const pendientesCount = useMemo(
+    () => citas.filter((c) => esEstadoActivo(c.estado)).length,
+    [citas]
+  );
+  const atendidasCount = useMemo(
+    () => citas.filter((c) => esEstadoAtendido(c.estado)).length,
+    [citas]
+  );
+  const canceladasCount = useMemo(
+    () => citas.filter((c) => esEstadoCancelado(c.estado)).length,
+    [citas]
+  );
+
+  const citasFiltradas = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    const base = citas.filter((c) => {
+      if (filtroEstado === 'activas' && !esEstadoActivo(c.estado)) return false;
+      if (filtroEstado === 'atendidas' && !esEstadoAtendido(c.estado)) return false;
+      if (filtroEstado === 'canceladas' && !esEstadoCancelado(c.estado)) return false;
+      if (!q) return true;
+      const texto = `${c.nombre_paciente || ''} ${c.num_paciente || ''} ${c.nombre_medico || ''} ${c.num_empleado_medico || ''} #${c.num_cita}`.toLowerCase();
+      return texto.includes(q);
+    });
+
+    if (filtroEstado === 'activas') {
+      return [...base].sort((a, b) => {
+        const diff = prioridadEstadoActiva(a.estado) - prioridadEstadoActiva(b.estado);
+        if (diff !== 0) return diff;
+        return `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`);
+      });
+    }
+
+    return [...base].sort((a, b) =>
+      `${b.fecha} ${b.hora}`.localeCompare(`${a.fecha} ${a.hora}`)
+    );
+  }, [citas, filtroEstado, busqueda]);
+
+  const cambiarFiltro = (nuevoFiltro) => {
+    setFiltroEstado(nuevoFiltro);
+    const primera = citas.find((c) => {
+      if (nuevoFiltro === 'activas') return esEstadoActivo(c.estado);
+      if (nuevoFiltro === 'atendidas') return esEstadoAtendido(c.estado);
+      if (nuevoFiltro === 'canceladas') return esEstadoCancelado(c.estado);
+      return true;
+    });
+    setCitaSeleccionada(primera || null);
+  };
 
   const horasCitaSel = citaSeleccionada
     ? calcularHorasRestantes(citaSeleccionada.fecha, citaSeleccionada.hora, ahora)
@@ -231,35 +293,124 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white border border-outline-light rounded-xl p-4 flex items-center justify-between shadow-2xs">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <button
+          type="button"
+          onClick={() => cambiarFiltro('activas')}
+          className={`text-left bg-white border rounded-xl p-4 flex items-center justify-between shadow-2xs transition-all ${
+            filtroEstado === 'activas' ? 'border-amber-400 ring-2 ring-amber-200/70' : 'border-outline-light hover:border-amber-300'
+          }`}
+        >
           <div>
-            <span className="text-xs font-medium text-on-surface-muted">Total Citas en BD</span>
-            <p className="font-headline text-2xl font-bold text-on-surface mt-1">{totalCitas}</p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-on-surface-muted">
-            <span className="material-symbols-outlined">event</span>
-          </div>
-        </div>
-
-        <div className="bg-white border border-outline-light rounded-xl p-4 flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-xs font-medium text-on-surface-muted">Activas / En Curso</span>
+            <span className="text-xs font-medium text-on-surface-muted">Activas / Pendientes</span>
             <p className="font-headline text-2xl font-bold text-amber-600 mt-1">{pendientesCount}</p>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600">
+          <div className="w-10 h-10 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600 shrink-0">
             <span className="material-symbols-outlined">schedule</span>
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-outline-light rounded-xl p-4 flex items-center justify-between shadow-2xs">
+        <button
+          type="button"
+          onClick={() => cambiarFiltro('atendidas')}
+          className={`text-left bg-white border rounded-xl p-4 flex items-center justify-between shadow-2xs transition-all ${
+            filtroEstado === 'atendidas' ? 'border-teal-500 ring-2 ring-teal-200/70' : 'border-outline-light hover:border-teal-300'
+          }`}
+        >
           <div>
             <span className="text-xs font-medium text-on-surface-muted">Atendidas</span>
             <p className="font-headline text-2xl font-bold text-teal-700 mt-1">{atendidasCount}</p>
           </div>
-          <div className="w-10 h-10 rounded-lg bg-teal-50 flex items-center justify-center text-teal-700">
+          <div className="w-10 h-10 rounded-lg bg-teal-50 flex items-center justify-center text-teal-700 shrink-0">
             <span className="material-symbols-outlined">check_circle</span>
           </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => cambiarFiltro('canceladas')}
+          className={`text-left bg-white border rounded-xl p-4 flex items-center justify-between shadow-2xs transition-all ${
+            filtroEstado === 'canceladas' ? 'border-red-400 ring-2 ring-red-200/70' : 'border-outline-light hover:border-red-300'
+          }`}
+        >
+          <div>
+            <span className="text-xs font-medium text-on-surface-muted">Canceladas</span>
+            <p className="font-headline text-2xl font-bold text-red-600 mt-1">{canceladasCount}</p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-red-50 flex items-center justify-center text-red-600 shrink-0">
+            <span className="material-symbols-outlined">cancel</span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => cambiarFiltro('todas')}
+          className={`text-left bg-white border rounded-xl p-4 flex items-center justify-between shadow-2xs transition-all ${
+            filtroEstado === 'todas' ? 'border-primary ring-2 ring-primary/20' : 'border-outline-light hover:border-slate-300'
+          }`}
+        >
+          <div>
+            <span className="text-xs font-medium text-on-surface-muted">Total Citas en BD</span>
+            <p className="font-headline text-2xl font-bold text-on-surface mt-1">{totalCitas}</p>
+          </div>
+          <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center text-on-surface-muted shrink-0">
+            <span className="material-symbols-outlined">event</span>
+          </div>
+        </button>
+      </div>
+
+      {/* Barra de pestañas de estado y buscador rápido */}
+      <div className="bg-white border border-outline-light rounded-xl p-3 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'activas', etiqueta: 'Activas / Pendientes', count: pendientesCount },
+            { id: 'atendidas', etiqueta: 'Atendidas', count: atendidasCount },
+            { id: 'canceladas', etiqueta: 'Canceladas', count: canceladasCount },
+            { id: 'todas', etiqueta: 'Todas', count: totalCitas },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => cambiarFiltro(tab.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border flex items-center gap-1.5 ${
+                filtroEstado === tab.id
+                  ? 'bg-primary text-white border-primary shadow-2xs'
+                  : 'bg-slate-50 text-slate-600 border-outline-light hover:bg-slate-100'
+              }`}
+            >
+              <span>{tab.etiqueta}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  filtroEstado === tab.id ? 'bg-white/20 text-white' : 'bg-white text-slate-600 border border-outline-light'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full md:w-72">
+          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">
+            search
+          </span>
+          <input
+            type="text"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Filtrar por paciente, médico o folio..."
+            className="w-full pl-9 pr-8 py-1.5 bg-slate-50 border border-outline-light rounded-lg text-xs text-on-surface placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-primary"
+          />
+          {busqueda && (
+            <button
+              type="button"
+              onClick={() => setBusqueda('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 flex items-center"
+              aria-label="Limpiar búsqueda"
+            >
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -267,12 +418,12 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
         <div className="col-span-12 lg:col-span-8 bg-white border border-outline-light rounded-xl overflow-hidden shadow-2xs">
           {/* Vista Móvil: Tarjetas */}
           <div className="md:hidden divide-y divide-outline-light">
-            {citas.length === 0 ? (
+            {citasFiltradas.length === 0 ? (
               <div className="py-8 px-4 text-center text-xs text-slate-500">
-                No hay citas registradas actualmente en la base de datos.
+                No hay citas en esta vista{busqueda ? ` que coincidan con "${busqueda}"` : ''}.
               </div>
             ) : (
-              citas.map((cita) => {
+              citasFiltradas.map((cita) => {
                 const seleccionada = citaSeleccionada?.num_cita === cita.num_cita;
                 const hrs = calcularHorasRestantes(cita.fecha, cita.hora, ahora);
                 const bloqueada = esEstadoBloqueadoCancelacion(cita.estado);
@@ -341,14 +492,14 @@ const CitasDelDia = ({ onCambiarVista, usuario, onRegistrarPaciente, onVerExpedi
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-light text-on-surface">
-                {citas.length === 0 ? (
+                {citasFiltradas.length === 0 ? (
                   <tr>
                     <td colSpan="5" className="py-8 px-4 text-center text-xs text-slate-500">
-                      No hay citas registradas actualmente en la base de datos.
+                      No hay citas en esta vista{busqueda ? ` que coincidan con "${busqueda}"` : ''}.
                     </td>
                   </tr>
                 ) : (
-                  citas.map((cita) => {
+                  citasFiltradas.map((cita) => {
                     const seleccionada = citaSeleccionada?.num_cita === cita.num_cita;
                     const hrs = calcularHorasRestantes(cita.fecha, cita.hora, ahora);
                     const bloqueada = esEstadoBloqueadoCancelacion(cita.estado);
