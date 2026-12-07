@@ -11,24 +11,33 @@ from sqlalchemy.sql import text
 
 Base = declarative_base()
 
-# Hora local de Clínica DOMA (México Centro UTC-6) para evitar desfases con servidores en UTC (Render)
-_TZ_OFFSET_HORAS = int(os.getenv("CLINICA_TZ_OFFSET_HOURS", "-6"))
-CLINICA_TZ = timezone(timedelta(hours=_TZ_OFFSET_HORAS))
+
+class UtilidadesClinica:
+    """Agrupa utilidades de reloj clínico y sanitización SQL para las entidades de dominio."""
+
+    TZ_OFFSET_HORAS: int = int(os.getenv("CLINICA_TZ_OFFSET_HOURS", "-6"))
+    CLINICA_TZ: timezone = timezone(timedelta(hours=TZ_OFFSET_HORAS))
+
+    @classmethod
+    def ahora(cls) -> datetime:
+        """Devuelve fecha y hora actual (naive) en la zona horaria de la clínica (México UTC-6)."""
+        return datetime.now(cls.CLINICA_TZ).replace(tzinfo=None)
+
+    @staticmethod
+    def escapar_like(texto: str) -> str:
+        """Escapa comodines de SQL LIKE/ILIKE (\\, %, _) para tratarlos como literales."""
+        return (
+            (texto or "")
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
 
 
-def ahora_clinica() -> datetime:
-    """Devuelve fecha y hora actual (naive) en la zona horaria de la clínica."""
-    return datetime.now(CLINICA_TZ).replace(tzinfo=None)
-
-
-def escapar_like(texto: str) -> str:
-    """Escapa comodines de SQL LIKE/ILIKE (\\, %, _) para tratarlos como literales."""
-    return (
-        (texto or "")
-        .replace("\\", "\\\\")
-        .replace("%", "\\%")
-        .replace("_", "\\_")
-    )
+# Alias de compatibilidad hacia atrás
+CLINICA_TZ = UtilidadesClinica.CLINICA_TZ
+ahora_clinica = UtilidadesClinica.ahora
+escapar_like = UtilidadesClinica.escapar_like
 
 class Usuario(Base):
     __tablename__ = 'usuario'

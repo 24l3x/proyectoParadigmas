@@ -1,7 +1,9 @@
+from abc import ABC, abstractmethod
 import html
 import json
 import os
 import smtplib
+from typing import List
 import urllib.error
 import urllib.request
 from email.mime.multipart import MIMEMultipart
@@ -12,26 +14,38 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-class ServicioCorreo:
-    def __init__(self):
-        self.smtp_server = "smtp.gmail.com"
-        self.smtp_port = 587
-        self.remitente = (os.getenv("SMTP_EMAIL") or "").strip()
-        self.password = (os.getenv("SMTP_PASSWORD") or "").strip()
-        self.display_name = (os.getenv("SMTP_DISPLAY_NAME") or "Clínica DOMA").strip()
-        # Proveedores HTTPS (puerto 443) compatibles con Render Free Tier
-        self.brevo_api_key = (os.getenv("BREVO_API_KEY") or "").strip()
-        self.webhook_url = (os.getenv("EMAIL_WEBHOOK_URL") or "").strip()
-        self.webhook_token = (os.getenv("EMAIL_WEBHOOK_TOKEN") or "").strip()
+class ProveedorCorreo(ABC):
+    """Clase base abstracta (Patrón Strategy) para canales de envío de correo."""
 
-    def _enviar_via_brevo(self, destinatario: str, asunto: str, cuerpo_html: str) -> bool:
-        remitente_valido = self.remitente if "@" in self.remitente else None
-        if not self.brevo_api_key or not remitente_valido:
+    @abstractmethod
+    def esta_configurado(self) -> bool:
+        """Indica si el proveedor tiene las variables mínimas para operar."""
+
+    @abstractmethod
+    def enviar(self, destinatario: str, asunto: str, cuerpo_html: str) -> bool:
+        """Envía un correo HTML y devuelve True si fue exitoso."""
+
+
+class ProveedorBrevoHTTPS(ProveedorCorreo):
+    """Envía correos vía API REST HTTPS de Brevo (puerto 443, compatible con Render Free)."""
+
+    ENDPOINT = "https://api.brevo.com/v3/smtp/email"
+
+    def __init__(self, api_key: str, remitente: str, display_name: str) -> None:
+        self._api_key = api_key.strip()
+        self._remitente = remitente.strip()
+        self._display_name = display_name.strip()
+
+    def esta_configurado(self) -> bool:
+        return bool(self._api_key and "@" in self._remitente)
+
+    def enviar(self, destinatario: str, asunto: str, cuerpo_html: str) -> bool:
+        if not self.esta_configurado():
             return False
 
         payload = json.dumps(
             {
-                "sender": {"name": self.display_name, "email": remitente_valido},
+                "sender": {"name": self._display_name, "email": self._remitente},
                 "to": [{"email": destinatario}],
                 "subject": asunto,
                 "htmlContent": cuerpo_html,
@@ -39,10 +53,10 @@ class ServicioCorreo:
         ).encode("utf-8")
 
         req = urllib.request.Request(
-            "https://api.brevo.com/v3/smtp/email",
+            self.ENDPOINT,
             data=payload,
             headers={
-                "api-key": self.brevo_api_key,
+                "api-key": self._api_key,
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "User-Agent": "ClinicaDOMA/1.0",
@@ -64,22 +78,34 @@ class ServicioCorreo:
             print(f"Error al enviar correo vía Brevo HTTPS: {e}")
             return False
 
-    def _enviar_via_webhook(self, destinatario: str, asunto: str, cuerpo_html: str) -> bool:
-        if not self.webhook_url:
+
+class ProveedorWebhookHTTPS(ProveedorCorreo):
+    """Envía correos vía Webhook HTTPS (ej. Google Apps Script sobre puerto 443)."""
+
+    def __init__(self, webhook_url: str, token: str, display_name: str) -> None:
+        self._webhook_url = webhook_url.strip()
+        self._token = token.strip()
+        self._display_name = display_name.strip()
+
+    def esta_configurado(self) -> bool:
+        return bool(self._webhook_url)
+
+    def enviar(self, destinatario: str, asunto: str, cuerpo_html: str) -> bool:
+        if not self.esta_configurado():
             return False
 
         payload = json.dumps(
             {
-                "token": self.webhook_token,
+                "token": self._token,
                 "to": destinatario,
                 "subject": asunto,
                 "html": cuerpo_html,
-                "name": self.display_name,
+                "name": self._display_name,
             }
         ).encode("utf-8")
 
         req = urllib.request.Request(
-            self.webhook_url,
+            self._webhook_url,
             data=payload,
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -103,48 +129,83 @@ class ServicioCorreo:
             print(f"Error al enviar correo vía Webhook HTTPS: {e}")
             return False
 
-    def _enviar_via_smtp(self, destinatario: str, asunto: str, cuerpo_html: str) -> bool:
-        if not self.remitente or not self.password:
-            print("Aviso: Faltan credenciales SMTP.")
+
+class ProveedorGmailSMTP(ProveedorCorreo):
+    """Envía correos mediante SMTP tradicional con STARTTLS (ideal en entorno local)."""
+
+    def __init__(
+        self,
+        remitente: str,
+        password: str,
+        display_name: str,
+        smtp_server: str = "smtp.gmail.com",
+        smtp_port: int = 587,
+    ) -> None:
+        self._remitente = remitente.strip()
+        self._password = password.strip()
+        self._display_name = display_name.strip()
+        self._smtp_server = smtp_server
+        self._smtp_port = smtp_port
+
+    def esta_configurado(self) -> bool:
+        if not self._remitente or not self._password:
             return False
-        if self.remitente in ("-", "none", "desactivado") or self.password in ("-", "none", "desactivado"):
-            print("Aviso: SMTP desactivado en este entorno.")
+        invalidos = ("-", "none", "desactivado")
+        return self._remitente not in invalidos and self._password not in invalidos
+
+    def enviar(self, destinatario: str, asunto: str, cuerpo_html: str) -> bool:
+        if not self.esta_configurado():
+            print("Aviso: Credenciales SMTP no configuradas o desactivadas.")
             return False
 
         mensaje = MIMEMultipart("alternative")
         mensaje["Subject"] = asunto
-        mensaje["From"] = formataddr((self.display_name, self.remitente))
+        mensaje["From"] = formataddr((self._display_name, self._remitente))
         mensaje["To"] = destinatario
         mensaje.attach(MIMEText(cuerpo_html, "html", "utf-8"))
 
         try:
-            with smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=10) as servidor:
+            with smtplib.SMTP(self._smtp_server, self._smtp_port, timeout=10) as servidor:
                 servidor.starttls()
-                servidor.login(self.remitente, self.password)
-                servidor.sendmail(self.remitente, destinatario, mensaje.as_string())
+                servidor.login(self._remitente, self._password)
+                servidor.sendmail(self._remitente, destinatario, mensaje.as_string())
             print(f"Correo enviado vía SMTP a {destinatario} ({asunto})")
             return True
         except Exception as e:
             print(f"Error al enviar correo SMTP: {e}")
             return False
 
+
+class ServicioCorreo:
+    """Fachada de correo que compone proveedores polimórficos y plantillas HTML seguras."""
+
+    def __init__(self, proveedores: List[ProveedorCorreo] = None) -> None:
+        self.remitente = (os.getenv("SMTP_EMAIL") or "").strip()
+        self.password = (os.getenv("SMTP_PASSWORD") or "").strip()
+        self.display_name = (os.getenv("SMTP_DISPLAY_NAME") or "Clínica DOMA").strip()
+        self.brevo_api_key = (os.getenv("BREVO_API_KEY") or "").strip()
+        self.webhook_url = (os.getenv("EMAIL_WEBHOOK_URL") or "").strip()
+        self.webhook_token = (os.getenv("EMAIL_WEBHOOK_TOKEN") or "").strip()
+
+        self._proveedores: List[ProveedorCorreo] = (
+            proveedores
+            if proveedores is not None
+            else [
+                ProveedorBrevoHTTPS(self.brevo_api_key, self.remitente, self.display_name),
+                ProveedorWebhookHTTPS(self.webhook_url, self.webhook_token, self.display_name),
+                ProveedorGmailSMTP(self.remitente, self.password, self.display_name),
+            ]
+        )
+
     def _enviar_html(self, destinatario: str, asunto: str, cuerpo_html: str) -> bool:
         if not destinatario:
             print("Aviso: Falta correo de destinatario.")
             return False
 
-        # 1. Brevo API HTTPS (puerto 443 — compatible con Render Free)
-        if self.brevo_api_key:
-            if self._enviar_via_brevo(destinatario, asunto, cuerpo_html):
+        for proveedor in self._proveedores:
+            if proveedor.esta_configurado() and proveedor.enviar(destinatario, asunto, cuerpo_html):
                 return True
-
-        # 2. Google Apps Script / Webhook HTTPS (puerto 443 — usa tu propio Gmail)
-        if self.webhook_url:
-            if self._enviar_via_webhook(destinatario, asunto, cuerpo_html):
-                return True
-
-        # 3. Respaldo SMTP tradicional (ideal para desarrollo local)
-        return self._enviar_via_smtp(destinatario, asunto, cuerpo_html)
+        return False
 
     def enviar_confirmacion_cita(
         self,

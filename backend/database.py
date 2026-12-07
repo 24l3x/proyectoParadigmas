@@ -1,45 +1,84 @@
-from sqlalchemy import create_engine
-from sqlalchemy.pool import NullPool
-from dotenv import load_dotenv
 import os
-from sqlalchemy.orm import sessionmaker
+from typing import Generator
+from dotenv import load_dotenv
+from sqlalchemy import create_engine
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
-# Load environment variables from .env
 load_dotenv()
 
-# Fetch variables
-USER = os.getenv("user")
-PASSWORD = os.getenv("password")
-HOST = os.getenv("host")
-PORT = os.getenv("port")
-DBNAME = os.getenv("dbname")
 
-# Construct the SQLAlchemy connection string (or use DATABASE_URL if provided)
-DATABASE_URL = os.getenv("DATABASE_URL") or (
-    f"postgresql+psycopg2://{USER}:{PASSWORD}@{HOST}:{PORT}/{DBNAME}?sslmode=require"
-)
+class GestorBaseDatos:
+    """Encapsula la configuración de conexión, el engine SQLAlchemy y el ciclo de vida de sesiones."""
 
-# Use NullPool with Supabase Transaction/Session Pooler (port 6543) to avoid stale pooled connections
-use_null_pool = str(PORT) == "6543" or (HOST and "pooler.supabase.com" in HOST)
-if use_null_pool:
-    engine = create_engine(DATABASE_URL, poolclass=NullPool)
-else:
-    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+    def __init__(self) -> None:
+        self._user: str = os.getenv("user") or ""
+        self._password: str = os.getenv("password") or ""
+        self._host: str = os.getenv("host") or ""
+        self._port: str = os.getenv("port") or ""
+        self._dbname: str = os.getenv("dbname") or ""
+        self._database_url: str = self._construir_url()
+        self._engine: Engine = self._crear_engine()
+        self._session_factory = sessionmaker(
+            autocommit=False,
+            autoflush=False,
+            bind=self._engine,
+        )
 
-# Configura la sesión de base de datos
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    def _construir_url(self) -> str:
+        url_directa = os.getenv("DATABASE_URL")
+        if url_directa:
+            return url_directa
+        return (
+            f"postgresql+psycopg2://{self._user}:{self._password}"
+            f"@{self._host}:{self._port}/{self._dbname}?sslmode=require"
+        )
 
-# ESTA ES LA FUNCIÓN QUE FALTA:
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+    def _usa_pooler_externo(self) -> bool:
+        return (
+            str(self._port) == "6543"
+            or ("pooler.supabase.com" in self._host)
+            or (":6543" in self._database_url)
+            or ("pooler.supabase.com" in self._database_url)
+        )
 
-# Test the connection (Opcional, lo puedes dejar o quitar)
-try:
-    with engine.connect() as connection:
-        print("Connection successful!")
-except Exception as e:
-    print(f"Failed to connect: {e}")
+    def _crear_engine(self) -> Engine:
+        if self._usa_pooler_externo():
+            return create_engine(self._database_url, poolclass=NullPool)
+        return create_engine(self._database_url, pool_pre_ping=True)
+
+    @property
+    def engine(self) -> Engine:
+        return self._engine
+
+    @property
+    def session_factory(self):
+        return self._session_factory
+
+    def crear_sesion(self) -> Session:
+        return self._session_factory()
+
+    def obtener_sesion(self) -> Generator[Session, None, None]:
+        db = self.crear_sesion()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    def verificar_conexion(self) -> bool:
+        try:
+            with self._engine.connect():
+                print("Connection successful!")
+                return True
+        except Exception as e:
+            print(f"Failed to connect: {e}")
+            return False
+
+
+db_manager = GestorBaseDatos()
+engine = db_manager.engine
+SessionLocal = db_manager.session_factory
+get_db = db_manager.obtener_sesion
+
+db_manager.verificar_conexion()
