@@ -60,8 +60,8 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
 
   // Navegación del panel izquierdo ('espera' | 'pacientes')
   const [modoLista, setModoLista] = useState('espera');
-  const [soloMisCitas, setSoloMisCitas] = useState(false);
   const inicializadoRef = useRef(false);
+  const numEmpleadoUsuario = usuario?.num_empleado || '';
 
   // Paciente / cita seleccionada
   const [citaSeleccionada, setCitaSeleccionada] = useState(null);
@@ -92,17 +92,45 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
 
   const cargarDatosBackend = useCallback(async () => {
     try {
+      const filtroMedico = numEmpleadoUsuario
+        ? `?num_empleado_medico=${encodeURIComponent(numEmpleadoUsuario)}`
+        : '';
       const [resCitas, resPacientes, resMedicamentos, resRecetas] = await Promise.all([
-        fetch('/api/citas'),
-        fetch('/api/pacientes'),
+        fetch(`/api/citas${filtroMedico}`),
+        fetch(`/api/pacientes${filtroMedico}`),
         fetch('/api/medicamentos'),
-        fetch('/api/recetas'),
+        fetch(`/api/recetas${filtroMedico}`),
       ]);
 
-      const citasData = resCitas.ok ? await resCitas.json() : [];
-      const pacientesData = resPacientes.ok ? await resPacientes.json() : [];
+      const citasDataRaw = resCitas.ok ? await resCitas.json() : [];
+      const pacientesDataRaw = resPacientes.ok ? await resPacientes.json() : [];
       const medicamentosData = resMedicamentos.ok ? await resMedicamentos.json() : [];
-      const recetasData = resRecetas.ok ? await resRecetas.json() : [];
+      const recetasDataRaw = resRecetas.ok ? await resRecetas.json() : [];
+
+      // Defensa en profundidad: asegurar que el médico solo vea sus citas y pacientes con cita asignada con él
+      const citasData = numEmpleadoUsuario
+        ? citasDataRaw.filter(
+            (c) =>
+              (c.num_empleado_medico || '').trim().toLowerCase() ===
+              numEmpleadoUsuario.trim().toLowerCase()
+          )
+        : citasDataRaw;
+
+      const pacientesConCitaSet = new Set(
+        citasData.map((c) => (c.num_paciente || '').trim().toLowerCase()).filter(Boolean)
+      );
+
+      const pacientesData = numEmpleadoUsuario
+        ? pacientesDataRaw.filter((p) =>
+            pacientesConCitaSet.has((p.num_paciente || '').trim().toLowerCase())
+          )
+        : pacientesDataRaw;
+
+      const recetasData = numEmpleadoUsuario
+        ? recetasDataRaw.filter((r) =>
+            pacientesConCitaSet.has((r.num_paciente || '').trim().toLowerCase())
+          )
+        : recetasDataRaw;
 
       setCitas(citasData);
       setPacientes(pacientesData);
@@ -168,7 +196,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
     } catch (error) {
       console.error('Error al cargar datos del consultorio:', error);
     }
-  }, []);
+  }, [numEmpleadoUsuario]);
 
   useEffect(() => {
     const inicial = setTimeout(() => {
@@ -183,15 +211,13 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
     };
   }, [cargarDatosBackend]);
 
-  const numEmpleadoUsuario = usuario?.num_empleado;
-
   const citasEnCola = useMemo(() => {
     const termino = busqueda.trim().toLowerCase();
     return citas
       .filter((c) => {
         const estado = (c.estado || '').trim().toLowerCase();
         if (!['en consulta', 'en sala', 'pendiente', 'en espera'].includes(estado)) return false;
-        if (soloMisCitas && numEmpleadoUsuario) {
+        if (numEmpleadoUsuario) {
           if ((c.num_empleado_medico || '').toLowerCase() !== numEmpleadoUsuario.toLowerCase()) {
             return false;
           }
@@ -207,7 +233,7 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
         if (diff !== 0) return diff;
         return `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`);
       });
-  }, [citas, soloMisCitas, numEmpleadoUsuario, busqueda]);
+  }, [citas, numEmpleadoUsuario, busqueda]);
 
   const citasListasCount = useMemo(
     () =>
@@ -606,7 +632,10 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
 
         <main className="w-full pt-20 px-4 pb-8 lg:pt-24 lg:px-8 max-w-6xl mx-auto flex-1">
           {pestañaActiva === 'calendario' ? (
-            <CalendarioSemanal />
+            <CalendarioSemanal
+              numEmpleadoMedico={numEmpleadoUsuario || null}
+              nombreMedico={`Dr. ${nombreCompletoDoctor}`}
+            />
           ) : pestañaActiva === 'recetas' ? (
             /* VISTA: HISTORIAL GLOBAL DE RECETAS EN BD */
             <div className="flex flex-col gap-5">
@@ -790,13 +819,9 @@ const DashboardDoctor = ({ usuario, onLogout }) => {
                         Listos / en consulta: <strong className="text-primary">{citasListasCount}</strong>
                       </span>
                       {usuario?.num_empleado && (
-                        <button
-                          type="button"
-                          onClick={() => setSoloMisCitas((prev) => !prev)}
-                          className="font-semibold text-primary hover:underline"
-                        >
-                          {soloMisCitas ? 'Solo mis citas' : 'Todas las citas'}
-                        </button>
+                        <span className="font-semibold text-primary">
+                          Solo mis citas ({usuario.num_empleado})
+                        </span>
                       )}
                     </div>
                   )}

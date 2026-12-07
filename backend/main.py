@@ -287,13 +287,24 @@ def buscar_pacientes_lista(
     return [_construir_resumen_paciente(p) for p in pacientes]
 
 @app.get("/api/pacientes", response_model=List[schemas.PacienteListItem])
-def listar_pacientes(db: Session = Depends(get_db)):
-    pacientes = (
+def listar_pacientes(
+    num_empleado_medico: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    query = (
         db.query(models.Paciente)
         .options(joinedload(models.Paciente.expedientes))
-        .order_by(models.Paciente.num_paciente.asc())
-        .all()
     )
+    if num_empleado_medico:
+        med_norm = num_empleado_medico.strip().lower()
+        nums_pacientes_asignados = (
+            select(models.Cita.num_paciente)
+            .where(func.lower(models.Cita.num_empleado_medico) == med_norm)
+            .distinct()
+        )
+        query = query.filter(models.Paciente.num_paciente.in_(nums_pacientes_asignados))
+
+    pacientes = query.order_by(models.Paciente.num_paciente.asc()).all()
     resultado = []
     for p in pacientes:
         expediente_principal = (
@@ -861,6 +872,7 @@ def listar_medicamentos(db: Session = Depends(get_db)):
 @app.get("/api/recetas", response_model=List[schemas.RecetaResponse])
 def listar_recetas(
     num_paciente: Optional[str] = Query(default=None),
+    num_empleado_medico: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
 ):
     query = (
@@ -871,10 +883,23 @@ def listar_recetas(
             joinedload(models.Consulta.tratamientos).joinedload(models.Tratamiento.medicamento_obj),
         )
     )
+    if num_paciente or num_empleado_medico:
+        query = query.join(
+            models.Expediente,
+            models.Consulta.id_expediente == models.Expediente.id_expediente,
+        )
     if num_paciente:
-        query = query.join(models.Expediente, models.Consulta.id_expediente == models.Expediente.id_expediente).filter(
+        query = query.filter(
             func.lower(models.Expediente.num_paciente) == num_paciente.strip().lower()
         )
+    if num_empleado_medico:
+        med_norm = num_empleado_medico.strip().lower()
+        nums_pacientes_asignados = (
+            select(models.Cita.num_paciente)
+            .where(func.lower(models.Cita.num_empleado_medico) == med_norm)
+            .distinct()
+        )
+        query = query.filter(models.Expediente.num_paciente.in_(nums_pacientes_asignados))
 
     consultas = query.order_by(models.Consulta.id_consulta.desc()).all()
     return [_serializar_receta(c) for c in consultas]

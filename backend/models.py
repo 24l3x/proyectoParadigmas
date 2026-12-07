@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+import os
 import re
 import secrets
 import string
@@ -9,6 +10,15 @@ from sqlalchemy.orm import declarative_base, relationship, Session
 from sqlalchemy.sql import text
 
 Base = declarative_base()
+
+# Hora local de Clínica DOMA (México Centro UTC-6) para evitar desfases con servidores en UTC (Render)
+_TZ_OFFSET_HORAS = int(os.getenv("CLINICA_TZ_OFFSET_HOURS", "-6"))
+CLINICA_TZ = timezone(timedelta(hours=_TZ_OFFSET_HORAS))
+
+
+def ahora_clinica() -> datetime:
+    """Devuelve fecha y hora actual (naive) en la zona horaria de la clínica."""
+    return datetime.now(CLINICA_TZ).replace(tzinfo=None)
 
 
 def escapar_like(texto: str) -> str:
@@ -359,7 +369,7 @@ class Medico(Empleado):
         if not consulta_original:
             raise ValueError(f"No se encontró la receta #{id_consulta_original} en la base de datos.")
 
-        marca_modificacion = f"[Modificación de Receta #{consulta_original.id_consulta} • {datetime.now().strftime('%d/%m/%Y %H:%M')}]"
+        marca_modificacion = f"[Modificación de Receta #{consulta_original.id_consulta} • {ahora_clinica().strftime('%d/%m/%Y %H:%M')}]"
         mot_alta_versionado = (
             f"{marca_modificacion} {mot_alta_limpio}".strip()
             if mot_alta_limpio
@@ -810,7 +820,7 @@ class Cita(Base):
         return datetime.combine(self.fecha, self.hora)
 
     def horasRestantes(self) -> float:
-        ahora = datetime.now()
+        ahora = ahora_clinica()
         diferencia = self.obtenerFechaHora() - ahora
         return diferencia.total_seconds() / 3600.0
 
@@ -918,7 +928,7 @@ class Cita(Base):
                 "Solo se pueden editar citas pendientes con 48 horas o más de anticipación."
             )
         nuevo_dt = datetime.combine(nueva_fecha, nueva_hora)
-        if (nuevo_dt - datetime.now()).total_seconds() / 3600.0 < 2.0:
+        if (nuevo_dt - ahora_clinica()).total_seconds() / 3600.0 < 2.0:
             raise ValueError(
                 "El nuevo horario debe programarse con al menos 2 horas de anticipación."
             )
