@@ -1,3 +1,4 @@
+import html
 import json
 import os
 import smtplib
@@ -160,20 +161,20 @@ class ServicioCorreo:
             <h2 style="margin: 0; font-size: 18px;">Clínica DOMA • Confirmación de Cita #{num_cita}</h2>
           </div>
           <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
-            <p style="margin-top: 0;">Hola <strong>{nombre_paciente}</strong>,</p>
+            <p style="margin-top: 0;">Hola <strong>{html.escape(str(nombre_paciente))}</strong>,</p>
             <p>Tu cita médica ha sido registrada exitosamente con los siguientes datos:</p>
             <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #f8fafc; border-radius: 8px;">
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Fecha</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{fecha}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(fecha))}</td>
               </tr>
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Hora</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{hora}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(hora))}</td>
               </tr>
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Médico</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{nombre_medico}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(nombre_medico))}</td>
               </tr>
             </table>
             <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
@@ -200,24 +201,24 @@ class ServicioCorreo:
             <h2 style="margin: 0; font-size: 18px;">Clínica DOMA • Cancelación de Cita #{num_cita}</h2>
           </div>
           <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
-            <p style="margin-top: 0;">Hola <strong>{nombre_paciente}</strong>,</p>
+            <p style="margin-top: 0;">Hola <strong>{html.escape(str(nombre_paciente))}</strong>,</p>
             <p>Te informamos que tu cita médica ha sido cancelada. Aquí tienes el resumen:</p>
             <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #f8fafc; border-radius: 8px;">
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Fecha</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{fecha}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(fecha))}</td>
               </tr>
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Hora</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{hora}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(hora))}</td>
               </tr>
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Médico</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{nombre_medico}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(nombre_medico))}</td>
               </tr>
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Motivo</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{motivo}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(motivo))}</td>
               </tr>
             </table>
             <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
@@ -242,20 +243,20 @@ class ServicioCorreo:
             <h2 style="margin: 0; font-size: 18px;">Clínica DOMA • Bienvenido al Portal</h2>
           </div>
           <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
-            <p style="margin-top: 0;">Hola <strong>{nombre_paciente}</strong>,</p>
+            <p style="margin-top: 0;">Hola <strong>{html.escape(str(nombre_paciente))}</strong>,</p>
             <p>Tu cuenta en Clínica DOMA ha sido creada exitosamente. A continuación te compartimos tus datos de acceso:</p>
             <table style="width: 100%; border-collapse: collapse; margin: 16px 0; background-color: #f8fafc; border-radius: 8px;">
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Identificador</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{num_paciente}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(num_paciente))}</td>
               </tr>
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Correo de acceso</td>
-                <td style="padding: 10px 14px; font-weight: bold;">{correo_acceso}</td>
+                <td style="padding: 10px 14px; font-weight: bold;">{html.escape(str(correo_acceso))}</td>
               </tr>
               <tr>
                 <td style="padding: 10px 14px; color: #64748b;">Contraseña</td>
-                <td style="padding: 10px 14px; font-weight: bold; font-family: monospace; font-size: 15px;">{contrasena}</td>
+                <td style="padding: 10px 14px; font-weight: bold; font-family: monospace; font-size: 15px;">{html.escape(str(contrasena))}</td>
               </tr>
             </table>
             <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
@@ -282,10 +283,10 @@ class ServicioCorreo:
             <h2 style="margin: 0; font-size: 18px;">Clínica DOMA • Recuperación de Contraseña</h2>
           </div>
           <div style="padding: 24px; color: #0f172a; font-size: 14px; line-height: 1.6;">
-            <p style="margin-top: 0;">Hola <strong>{nombre_usuario}</strong>,</p>
+            <p style="margin-top: 0;">Hola <strong>{html.escape(str(nombre_usuario))}</strong>,</p>
             <p>Recibimos una solicitud para restablecer tu contraseña de acceso a Clínica DOMA. Usa el siguiente código de verificación:</p>
             <div style="margin: 20px 0; padding: 16px; background-color: #edf5f2; border: 1px dashed #064E46; border-radius: 10px; text-align: center;">
-              <span style="font-family: monospace; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #064E46;">{codigo}</span>
+              <span style="font-family: monospace; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #064E46;">{html.escape(str(codigo))}</span>
             </div>
             <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">
               Este código vence en 10 minutos. Si no solicitaste este cambio, puedes ignorar este mensaje.

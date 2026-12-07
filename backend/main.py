@@ -423,10 +423,11 @@ def dar_de_alta_paciente(
             models.Asistente.id_usuario == req.id_usuario_asistente
         ).first()
         if not asistente_auth:
-            from sqlalchemy.sql import text
+            usuario_tbl = models.Usuario.__table__
             row = db.execute(
-                text("SELECT id_usuario, rol FROM usuario WHERE id_usuario = :uid"),
-                {"uid": req.id_usuario_asistente},
+                select(usuario_tbl.c.id_usuario, usuario_tbl.c.rol).where(
+                    usuario_tbl.c.id_usuario == req.id_usuario_asistente
+                )
             ).mappings().first()
             if not row or (row["rol"] or "").lower().strip() not in ("secretaria", "asistente", "admin"):
                 raise HTTPException(
@@ -474,10 +475,11 @@ def registrar_paciente(
     ).first()
 
     if not asistente and str(req.creada_por_usuario) != "00000000-0000-0000-0000-000000000000":
-        from sqlalchemy.sql import text
+        usuario_tbl = models.Usuario.__table__
         row = db.execute(
-            text("SELECT id_usuario, rol FROM usuario WHERE id_usuario = :uid"),
-            {"uid": req.creada_por_usuario}
+            select(usuario_tbl.c.id_usuario, usuario_tbl.c.rol).where(
+                usuario_tbl.c.id_usuario == req.creada_por_usuario
+            )
         ).mappings().first()
         if row:
             rol_str = (row["rol"] or "").lower().strip()
@@ -532,9 +534,9 @@ def listar_citas(
 ):
     query = db.query(models.Cita)
     if num_paciente:
-        query = query.filter(models.Cita.num_paciente.ilike(num_paciente.strip()))
+        query = query.filter(func.lower(models.Cita.num_paciente) == num_paciente.strip().lower())
     if num_empleado_medico:
-        query = query.filter(models.Cita.num_empleado_medico.ilike(num_empleado_medico.strip()))
+        query = query.filter(func.lower(models.Cita.num_empleado_medico) == num_empleado_medico.strip().lower())
     citas = query.order_by(models.Cita.fecha.asc(), models.Cita.hora.asc()).all()
     for cita in citas:
         if (cita.estado or "").lower() == "pendiente" and cita.horasRestantes() < 0:
@@ -552,10 +554,11 @@ def agendar_cita(
     creador = db.query(models.Usuario).filter(models.Usuario.id_usuario == cita_req.creada_por_usuario).first()
     
     if not creador and str(cita_req.creada_por_usuario) != "00000000-0000-0000-0000-000000000000":
-        from sqlalchemy.sql import text
+        usuario_tbl = models.Usuario.__table__
         row = db.execute(
-            text("SELECT id_usuario, rol FROM usuario WHERE id_usuario = :uid"),
-            {"uid": cita_req.creada_por_usuario}
+            select(usuario_tbl.c.id_usuario, usuario_tbl.c.rol).where(
+                usuario_tbl.c.id_usuario == cita_req.creada_por_usuario
+            )
         ).mappings().first()
         if row:
             rol_str = (row["rol"] or "").lower().strip()
@@ -870,7 +873,7 @@ def listar_recetas(
     )
     if num_paciente:
         query = query.join(models.Expediente, models.Consulta.id_expediente == models.Expediente.id_expediente).filter(
-            models.Expediente.num_paciente.ilike(num_paciente.strip())
+            func.lower(models.Expediente.num_paciente) == num_paciente.strip().lower()
         )
 
     consultas = query.order_by(models.Consulta.id_consulta.desc()).all()

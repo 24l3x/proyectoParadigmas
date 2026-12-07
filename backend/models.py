@@ -3,12 +3,22 @@ import re
 import secrets
 import string
 import uuid
-from sqlalchemy import Column, Integer, String, Date, Time, ForeignKey, func, case, or_, and_
+from sqlalchemy import Column, Integer, String, Date, Time, ForeignKey, func, case, or_, and_, select
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import declarative_base, relationship, Session
 from sqlalchemy.sql import text
 
 Base = declarative_base()
+
+
+def escapar_like(texto: str) -> str:
+    """Escapa comodines de SQL LIKE/ILIKE (\\, %, _) para tratarlos como literales."""
+    return (
+        (texto or "")
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    )
 
 class Usuario(Base):
     __tablename__ = 'usuario'
@@ -73,9 +83,17 @@ class Usuario(Base):
         correo_limpio = (correo_input or "").strip()
         user = db.query(cls).filter(func.lower(cls.correo) == correo_limpio.lower()).first()
         if not user:
+            usuario_tbl = Usuario.__table__
             row = db.execute(
-                text("SELECT id_usuario, nombre, apellidos, contrasena, rol, estado, correo FROM usuario WHERE lower(correo) = lower(:correo)"),
-                {"correo": correo_limpio}
+                select(
+                    usuario_tbl.c.id_usuario,
+                    usuario_tbl.c.nombre,
+                    usuario_tbl.c.apellidos,
+                    usuario_tbl.c.contrasena,
+                    usuario_tbl.c.rol,
+                    usuario_tbl.c.estado,
+                    usuario_tbl.c.correo,
+                ).where(func.lower(usuario_tbl.c.correo) == correo_limpio.lower())
             ).mappings().first()
             if row and row["contrasena"] == contrasena_input:
                 rol_str = (row["rol"] or "").lower().strip()
@@ -251,7 +269,7 @@ class Medico(Empleado):
             raise ValueError("Debes agregar al menos un medicamento al tratamiento.")
 
         paciente = db.query(Paciente).filter(
-            Paciente.num_paciente.ilike(num_pac_limpio)
+            func.lower(Paciente.num_paciente) == num_pac_limpio.lower()
         ).first()
         if not paciente:
             raise ValueError(f"No se encontró el paciente '{num_pac_limpio}' en la base de datos.")
@@ -401,7 +419,7 @@ class Asistente(Empleado):
             return None
         criterio = num_paciente_ingresado.strip()
         paciente = db.query(Paciente).filter(
-            Paciente.num_paciente.ilike(criterio)
+            func.lower(Paciente.num_paciente) == criterio.lower()
         ).first()
         if not paciente:
             resultados = self.buscarPacientes(db, criterio, limite=1)
@@ -413,13 +431,14 @@ class Asistente(Empleado):
         if not criterio_limpio:
             return []
 
-        patron = f"%{criterio_limpio}%"
+        criterio_seguro = escapar_like(criterio_limpio)
+        patron = f"%{criterio_seguro}%"
         nombre_completo_expr = func.concat(Paciente.nombre, ' ', Paciente.apellidos)
         condiciones = [
-            Paciente.num_paciente.ilike(patron),
-            Paciente.nombre.ilike(patron),
-            Paciente.apellidos.ilike(patron),
-            nombre_completo_expr.ilike(patron),
+            Paciente.num_paciente.ilike(patron, escape="\\"),
+            Paciente.nombre.ilike(patron, escape="\\"),
+            Paciente.apellidos.ilike(patron, escape="\\"),
+            nombre_completo_expr.ilike(patron, escape="\\"),
         ]
 
         tokens = [t for t in re.split(r"\s+", criterio_limpio) if t]
@@ -427,9 +446,9 @@ class Asistente(Empleado):
             condiciones.append(
                 and_(*[
                     or_(
-                        Paciente.nombre.ilike(f"%{token}%"),
-                        Paciente.apellidos.ilike(f"%{token}%"),
-                        Paciente.num_paciente.ilike(f"%{token}%"),
+                        Paciente.nombre.ilike(f"%{escapar_like(token)}%", escape="\\"),
+                        Paciente.apellidos.ilike(f"%{escapar_like(token)}%", escape="\\"),
+                        Paciente.num_paciente.ilike(f"%{escapar_like(token)}%", escape="\\"),
                     )
                     for token in tokens
                 ])
@@ -443,7 +462,7 @@ class Asistente(Empleado):
 
         orden_coincidencia = case(
             (func.lower(Paciente.num_paciente) == criterio_limpio.lower(), 0),
-            (Paciente.num_paciente.ilike(f"{criterio_limpio}%"), 1),
+            (Paciente.num_paciente.ilike(f"{criterio_seguro}%", escape="\\"), 1),
             else_=2,
         )
         orden_activo = case(
@@ -465,7 +484,7 @@ class Asistente(Empleado):
             return None
 
         paciente = db.query(Paciente).filter(
-            Paciente.num_paciente.ilike(identificador_limpio)
+            func.lower(Paciente.num_paciente) == identificador_limpio.lower()
         ).first()
         if paciente:
             return paciente
